@@ -1,0 +1,3 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"><application>
+    <activity android:name="dev.pawllpaper.core.engine.SurfaceTestActivity" android:exported="false" android:theme="@android:style/Theme.Material.NoActionBar" />
+</application></manifest>
