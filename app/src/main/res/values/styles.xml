@@ -1,0 +1,4 @@
+<resources><style name="Theme.Pawllpaper" parent="android:style/Theme.Material.Light.NoActionBar">
+<item name="android:windowLightStatusBar">true</item><item name="android:windowActionModeOverlay">true</item>
+<item name="android:windowSoftInputMode">adjustResize</item>
+</style></resources>

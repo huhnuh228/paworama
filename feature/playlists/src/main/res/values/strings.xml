@@ -1,0 +1,59 @@
+<resources>
+<string name="playlists_rotation_title">A change of scenery</string>
+<string name="playlists_rotation_intro">A fresh wallpaper, on your schedule.</string>
+<string name="playlists_create_playlist">Create playlist</string>
+<string name="playlists_next_wallpaper">Next wallpaper now</string>
+<string name="playlists_empty_title">Make room for a collection</string>
+<string name="playlists_empty_body">Choose local images, videos or GIFs for your first rotating playlist.</string>
+<string name="playlists_open_library">Open library</string>
+<string name="playlists_playlist_summary">%1$d wallpapers · every %2$s</string>
+<string name="playlists_shuffle_applied">Order shuffled when applied</string>
+<string name="playlists_missing_media">Some media is missing or cannot play yet. Import the files or edit this playlist before applying it.</string>
+<string name="playlists_preview_rotation">Preview and apply rotation</string>
+<string name="playlists_edit">Edit</string>
+<string name="playlists_delete">Delete</string>
+<string name="playlists_delete_title">Delete “%1$s”?</string>
+<string name="playlists_delete_body">Your wallpaper files and currently applied wallpaper stay available.</string>
+<string name="playlists_cancel">Cancel</string>
+<string name="playlists_rotation_help">Rotation catches up when the wallpaper becomes visible. No rotation timer runs while it is hidden. Editing a playlist takes effect when you apply it again.</string>
+<string name="playlists_edit_title">Create your rotation</string>
+<string name="playlists_playlist_name">Playlist name</string>
+<string name="playlists_change_every">Change every</string>
+<string name="playlists_minutes">%1$d min</string>
+<string name="playlists_shuffle">Shuffle order when applying</string>
+<string name="playlists_choose_media">Choose wallpapers · %1$d / 200</string>
+<string name="playlists_position">#%1$d</string>
+<string name="playlists_up">Up</string>
+<string name="playlists_down">Down</string>
+<string name="playlists_remove_missing">Remove missing wallpaper</string>
+<string name="playlists_save_playlist">Save playlist</string>
+<string name="playlists_save_error">Could not save your collection. Check free storage and try again.</string>
+<string name="playlists_retry">Try again</string>
+<string name="playlists_search">Search your library</string>
+<string name="playlists_no_matches">No wallpapers match. Try another name or add files in Library.</string>
+<string name="playlists_unplayable">Stored project · playback unavailable</string>
+<string name="playlists_move_up">%1$s: move up</string><string name="playlists_move_down">%1$s: move down</string>
+<string name="playlists_discard_title">Discard changes?</string><string name="playlists_discard_body">Your edits haven’t been saved.</string>
+<string name="playlists_discard">Discard</string><string name="playlists_keep_editing">Keep editing</string>
+<string name="playlists_now_rotating">On your screens</string><string name="playlists_active_status">%1$d of %2$d · rotating</string><string name="playlists_paused_status">%1$d of %2$d · rotation paused</string>
+<string name="playlists_pause">Pause rotation</string><string name="playlists_resume">Resume rotation</string><string name="playlists_previous">Previous</string>
+<string name="playlists_pause_help">Pausing holds the current wallpaper. Its video or animation keeps playing. These controls affect your applied playlists.</string>
+<string name="playlists_seconds">%1$d sec</string><string name="playlists_hours">%1$d hr</string><string name="playlists_custom">Custom</string><string name="playlists_seconds_label">Seconds between changes</string><string name="playlists_seconds_help">Choose from 10 to 86,400 seconds (24 hours).</string>
+<string name="playlists_search_list">Search playlists</string>
+<string name="playlists_no_results">No playlists match your search.</string>
+<string name="playlists_copy_title">Copy of %1$s</string>
+<string name="playlists_duplicate">Duplicate</string>
+<string name="playlists_battery_status">%1$d of %2$d · Holding for Battery Saver</string>
+    <string name="playlists_trigger">When to change</string>
+    <string name="playlists_trigger_interval">On a timer</string>
+    <string name="playlists_trigger_wake">On screen wake</string>
+    <string name="playlists_trigger_manual">Manual</string>
+    <string name="playlists_wake_help">Advance once when the phone wakes from sleep.</string>
+    <string name="playlists_status_wake">%1$d of %2$d · On screen wake</string>
+    <string name="playlists_status_manual">%1$d of %2$d · Manual</string>
+    <string name="playlists_fade">Fade between wallpapers</string>
+    <string name="playlists_fade_help">Fade out, then reveal the next wallpaper when it is ready.</string>
+    <string name="playlists_non_timer_summary">%1$d wallpapers · %2$s</string>
+    <string name="playlists_adjust_wallpaper">Adjust</string>
+    <string name="playlists_adjust_wallpaper_description">Adjust %1$s</string>
+</resources>
