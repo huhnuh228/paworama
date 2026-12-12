@@ -170,6 +170,9 @@ fun PawllpaperApp(shortcutAction: String? = null, shortcutRequest: Long = 0) {
     var destination by rememberSaveable { mutableStateOf(Destination.Library.name) }
     val setupPreferences = remember(context) { context.getSharedPreferences("first_setup", 0) }
     var setupPending by rememberSaveable { mutableStateOf(!setupPreferences.getBoolean("complete", false)) }
+    var introPending by rememberSaveable { mutableStateOf(!setupPreferences.getBoolean("intro_seen", false)) }
+    val launchedNormally = shortcutAction == null || shortcutAction == Intent.ACTION_MAIN
+    val showIntro = introPending && launchedNormally
     var showSetup by rememberSaveable { mutableStateOf(false) }
     var batterySaverStill by remember { mutableStateOf(WallpaperPowerPolicy.enabled(context)) }
     fun completeSetup() {
@@ -177,10 +180,10 @@ fun PawllpaperApp(shortcutAction: String? = null, shortcutRequest: Long = 0) {
         setupPending = false
         setupPreferences.edit { putBoolean("complete", true) }
     }
-    LaunchedEffect(library.loading, library.loadFailed, library.wallpapers.isEmpty(), shortcutAction) {
+    LaunchedEffect(library.loading, library.loadFailed, library.wallpapers.isEmpty(), shortcutAction, showIntro) {
         if (setupPending && !library.loading && !library.loadFailed) {
             if (library.wallpapers.isNotEmpty()) completeSetup()
-            else if (shortcutAction == null || shortcutAction == Intent.ACTION_MAIN) showSetup = true
+            else if (launchedNormally && !showIntro) showSetup = true
         }
     }
     val selected = Destination.valueOf(destination)
@@ -227,6 +230,13 @@ fun PawllpaperApp(shortcutAction: String? = null, shortcutRequest: Long = 0) {
         }
     }
     PawllpaperTheme(dark = darkTheme, dynamicColor = dynamic) {
+        if (showIntro) {
+            FirstLaunchAnimation {
+                setupPreferences.edit { putBoolean("intro_seen", true) }
+                introPending = false
+            }
+            return@PawllpaperTheme
+        }
         if (showSetup) FirstSetup(
             onImport = { completeSetup(); destination = Destination.Library.name; picker.launch(arrayOf("image/*", "video/*")) },
             onDevices = { completeSetup(); destination = Destination.Devices.name },
