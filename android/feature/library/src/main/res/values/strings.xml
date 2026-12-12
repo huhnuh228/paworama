@@ -1,0 +1,56 @@
+<resources>
+<string name="add_wallpaper">Add wallpaper</string>
+<string name="import_summary">%1$d of %2$d processed · %3$d added · %4$d duplicates · %5$d failed</string>
+<string name="import_recovery">Some files could not be imported. Choose readable images or videos and check available storage, then try Add wallpaper again.</string>
+<string name="load_error">Library could not be loaded</string>
+<string name="load_recovery">Try loading the local library again.</string>
+<string name="retry">Try again</string>
+<string name="close">Close</string>
+<string name="stored_size">Stored offline · %1$d KB</string>
+<string name="playback_pending">Setting this as a live wallpaper is coming next.</string>
+<string name="type_image">Image</string>
+<string name="type_gif">GIF</string>
+<string name="type_video">Video</string>
+<string name="type_scene">Scene</string>
+<string name="type_web">Web</string>
+<string name="type_application">Application</string>
+<string name="collection_title">Your collection</string>
+<plurals name="collection_count"><item quantity="one">%1$d wallpaper · on this device</item><item quantity="other">%1$d wallpapers · on this device</item></plurals>
+<plurals name="result_count"><item quantity="one">%1$d result</item><item quantity="other">%1$d results</item></plurals>
+<string name="browse_wallpapers">Wallpapers</string>
+<string name="welcome_title">Make it yours.</string>
+<string name="sort_newest">Newest first</string>
+<string name="sort_name">Name A–Z</string>
+<string name="preview_unavailable">Preview unavailable</string>
+<string name="wallpaper_details">Wallpaper details</string>
+<string name="importing">Importing…</string>
+<string name="offline_file">Stored offline · %1$s</string><string name="duration">Duration</string><string name="resolution">Resolution</string>
+<string name="frame_rate">Frame rate</string><string name="codec">Video format</string><string name="bitrate">Bitrate</string>
+<string name="fps_value">%1$.1f fps</string><string name="kbps_value">%1$d kbps</string>
+<string name="apply_pending">Preview only. Setting videos as live wallpaper is coming next.</string>
+<string name="wallpaper_framing">Wallpaper framing</string><string name="fill_screen">Fill screen</string><string name="fit_screen">Fit entire image</string>
+<string name="set_wallpaper">Set wallpaper</string><string name="preparing_wallpaper">Preparing preview…</string>
+<string name="apply_help">Choose Home or Lock screen in Android’s preview. Videos and GIFs loop silently.</string>
+<string name="project_preserved">All project assets are stored offline. Playback for this format is not available yet.</string>
+<string name="remember_controls">Remember these controls</string>
+<string name="library_clear_search">Clear search</string>
+<string name="library_file_info">File information</string>
+<string name="library_apply_footer">Preview first. Choose your screens in the next step.</string>
+<string name="library_dismiss_import">Dismiss import result</string>
+<string name="library_favorites">Favorites</string><string name="library_archived">Archived</string>
+<string name="library_favorite">Add to favorites</string><string name="library_unfavorite">Remove from favorites</string>
+<string name="library_more">More actions for %1$s</string><string name="library_rename">Rename</string><string name="library_name">Wallpaper name</string>
+<string name="library_save">Save</string><string name="library_cancel">Cancel</string><string name="library_archive">Archive from library</string><string name="library_unarchive">Restore to library</string>
+<string name="library_dim">Dimming · %1$d%%</string><string name="library_dim_label">Wallpaper dimming</string>
+<string name="library_reset_controls">Reset controls</string><string name="library_favorite_badge">Favorite</string>
+<string name="library_export">Export project ZIP</string>
+<string name="library_screen_preview">Screen preview</string><string name="library_original_preview">Original</string><string name="library_fullscreen">Full screen</string><string name="library_close_preview">Close full-screen preview</string>
+<string name="library_show_archived">Show archived wallpapers</string>
+<string name="library_delete">Delete wallpaper</string><string name="library_delete_title">Delete “%1$s”?</string><string name="library_delete_help">Permanently delete this local copy and its project assets. Desktop originals stay untouched. Playlists using it will need editing. Applied wallpapers and open system previews must be changed or closed first.</string>
+<string name="library_placement_help">Drag or pinch the preview to adjust its placement.</string>
+<string name="library_zoom">Zoom · %1$d%%</string><string name="library_zoom_label">Wallpaper zoom</string><string name="library_horizontal">Horizontal position</string><string name="library_vertical">Vertical position</string>
+<string name="library_tab_preview">Preview</string><string name="library_tab_adjust">Adjust</string><string name="library_tab_info">Info</string>
+<string name="library_media_filter">Media type</string>
+<string name="library_percent">%1$d%%</string>
+<string name="library_appearance">Appearance</string>
+</resources>

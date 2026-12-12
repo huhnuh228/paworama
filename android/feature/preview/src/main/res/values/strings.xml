@@ -1,0 +1,9 @@
+<resources>
+<string name="video_preview">Video preview</string><string name="playing">Playing</string><string name="paused">Paused</string>
+<string name="play">Play</string><string name="pause">Pause</string><string name="sound_off">Sound off</string><string name="sound_on">Sound on</string>
+<string name="no_audio">No audio</string><string name="loop">Loop</string><string name="speed_value">%1$s× speed</string>
+<string name="playback_position">Playback position</string><string name="playback_error">Cannot play this video</string>
+<string name="playback_recovery">The file may be missing, damaged or use a format this device cannot play.</string><string name="retry">Try again</string>
+<string name="preview_options">Playback options</string>
+<string name="preview_buffering">Loading video</string>
+</resources>
