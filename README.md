@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="https://githubusercontent.com/huhnuh228/paworama/blob/main/docs/screenshots/pink-paw-logo.gif" width="40" height="40" />
+  <img src="docs/screenshots/pink-paw-logo.gif" width="40" height="40" alt="Paworama Logo" />
 </p>
 
 <h1 align="center">Paworama</h1>
