@@ -5,6 +5,14 @@
 <h1 align="center">Paworama</h1>
 <p align="center">An Android wallpaper library with live previews, playlists, and local desktop transfer.</p>
 
+## Screenshots
+
+<p align="center">
+  <img src="docs/screenshots/playlist-editor.png" alt="Playlist editor showing rotation timing, fades, and shuffle" width="230">
+  <img src="docs/screenshots/project-import.png" alt="Devices screen with project ZIP and folder import actions" width="230">
+  <img src="docs/screenshots/settings.png" alt="Settings showing appearance, Battery Saver, and backup controls" width="230">
+</p>
+
 ## Contents
 
 - [About](#about)
