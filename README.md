@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/screenshots/pink-paw-logo.gif" width="40" height="40" alt="Paworama Logo" />
+  <img src="docs/screenshots/pink-paw-logo.gif" width="120" height="120" alt="Paworama Logo" />
 </p>
 
 <h1 align="center">Paworama</h1>
