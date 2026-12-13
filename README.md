@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="android/artwork/pink-paw-logo.svg" alt="" width="96">
+  <img src="docs/pink-paw-logo.gif" alt="" width="96">
 </p>
 
 <h1 align="center">Paworama</h1>
