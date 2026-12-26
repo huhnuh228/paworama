@@ -19,6 +19,7 @@ internal data class GitHubUpdate(val version: String, val url: URI, val size: Lo
 
 internal sealed interface UpdateCheck {
     data object NoRelease : UpdateCheck
+    data object RateLimited : UpdateCheck
     data object Current : UpdateCheck
     data object MissingApk : UpdateCheck
     data class Available(val update: GitHubUpdate) : UpdateCheck
@@ -39,12 +40,12 @@ internal fun parseGitHubRelease(json: JSONObject, installedVersion: String, repo
 
     val assets = json.getJSONArray("assets")
     val apk = (0 until assets.length()).map(assets::getJSONObject).firstOrNull {
-        it.optString("name") == "Paworama.apk" && it.optString("state") == "uploaded"
+        it.optString("name").equals("Paworama.apk", ignoreCase = true) && it.optString("state") == "uploaded"
     } ?: return UpdateCheck.MissingApk
     val url = URI(apk.getString("browser_download_url"))
     val size = apk.getLong("size")
     val digest = apk.optString("digest")
-    val path = "/$repository/releases/download/$version/Paworama.apk"
+    val path = "/$repository/releases/download/$version/${apk.getString("name")}"
     if (url.scheme != "https" || url.host != "github.com" || url.path != path ||
         url.port != -1 || url.userInfo != null || url.query != null || url.fragment != null ||
         size !in 1..MaxApkBytes || !digest.matches(Regex("sha256:[a-f0-9]{64}"))
@@ -58,6 +59,10 @@ internal class GitHubUpdates(private val context: Context, private val repositor
         try {
             when (connection.responseCode) {
                 404 -> UpdateCheck.NoRelease
+                429 -> UpdateCheck.RateLimited
+                403 -> if (connection.getHeaderField("X-RateLimit-Remaining") == "0" ||
+                    connection.getHeaderField("Retry-After") != null
+                ) UpdateCheck.RateLimited else throw IOException("GitHub update check forbidden")
                 200 -> connection.inputStream.use {
                     val raw = ByteArrayOutputStream()
                     val buffer = ByteArray(8192)

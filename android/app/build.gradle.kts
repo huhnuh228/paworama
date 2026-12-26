@@ -5,9 +5,9 @@ plugins {
 
 val updateRepository = providers.gradleProperty("paworamaUpdateRepository").orElse("huhnuh228/paworama").get()
 require(updateRepository.isEmpty() || updateRepository.matches(Regex("[A-Za-z0-9-]+/[A-Za-z0-9_.-]+")))
-val releaseVersion = providers.gradleProperty("paworamaVersionName").orElse("0.1.0").get()
+val releaseVersion = providers.gradleProperty("paworamaVersionName").orElse("1.0.0").get()
 require(releaseVersion.matches(Regex("[0-9]+[.][0-9]+[.][0-9]+")))
-val releaseCode = providers.gradleProperty("paworamaVersionCode").orElse("1").get().toInt()
+val releaseCode = providers.gradleProperty("paworamaVersionCode").orElse("53").get().toInt()
 require(releaseCode in 1..2_100_000_000)
 
 android {
@@ -58,6 +58,7 @@ dependencies {
     implementation(project(":core:storage"))
     implementation(project(":core:network"))
     implementation(project(":feature:library"))
+    implementation("io.coil-kt:coil:2.7.0")
     implementation(project(":feature:devices"))
     implementation(project(":feature:playlists"))
     implementation(project(":feature:settings"))

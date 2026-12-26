@@ -1,11 +1,15 @@
 package dev.pawllpaper.feature.preview
 
 import coil.compose.AsyncImage
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import java.io.File
 import android.text.format.DateUtils
-import android.view.LayoutInflater
+import android.view.TextureView
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.interaction.DragInteraction
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.background
 import androidx.compose.ui.graphics.Color
 import androidx.compose.material3.*
@@ -26,8 +30,6 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.media3.common.*
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.ui.PlayerView
-import androidx.media3.ui.AspectRatioFrameLayout
 import dev.pawllpaper.core.model.WallpaperScale
 import dev.pawllpaper.core.model.WallpaperPlacement
 import dev.pawllpaper.core.engine.VideoPreviewSession
@@ -38,6 +40,11 @@ import kotlinx.coroutines.isActive
 class VideoPreviewState {
     var suspended by mutableStateOf(false)
     var positionMs by mutableLongStateOf(0)
+    internal var requestedStill by mutableStateOf<Long?>(null)
+    fun previewStill(time: Long) {
+        wantsPlayback = false
+        requestedStill = time
+    }
     var wantsPlayback by mutableStateOf(true)
     var muted by mutableStateOf(true)
     var loop by mutableStateOf(true)
@@ -67,28 +74,64 @@ fun VideoPreview(
     onPlacement: ((WallpaperPlacement) -> Unit)? = null,
     showPlaybackControls: Boolean = true,
     posterPath: String? = null,
+    onSaveStill: ((Long) -> Unit)? = null,
+    frameRate: Float? = null,
+    streamDuration: Long = 0L,
 ) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    var session by remember(path) { mutableStateOf<VideoPreviewSession?>(null) }
-    var playing by remember(path) { mutableStateOf(false) }
-    var buffering by remember(path) { mutableStateOf(true) }
-    var frameRendered by remember(path) { mutableStateOf(false) }
-    var failed by remember(path) { mutableStateOf(false) }
-    var durationMs by remember(path) { mutableLongStateOf(0) }
-    var retry by remember(path) { mutableIntStateOf(0) }
+    val previewKey = if (path.endsWith(".stream")) path.removeSuffix(".stream").substringBeforeLast(".") + ".mp4" else path
+    val currentPath by rememberUpdatedState(path)
+    var session by remember(previewKey) { mutableStateOf<VideoPreviewSession?>(null) }
+    var playing by remember(previewKey) { mutableStateOf(false) }
+    var buffering by remember(previewKey) { mutableStateOf(true) }
+    var frameRendered by remember(previewKey) { mutableStateOf(false) }
+    var failed by remember(previewKey) { mutableStateOf(false) }
+    val streaming by rememberUpdatedState(path.endsWith(".stream"))
+    var durationMs by remember(previewKey) { mutableLongStateOf(if (streaming) streamDuration else 0L) }
+    var retry by remember(previewKey) { mutableIntStateOf(0) }
+    var recovery by remember(previewKey) { mutableIntStateOf(0) }
+    var recovering by remember(previewKey) { mutableStateOf(false) }
+    val frames = remember(path, durationMs) { ScrubFrames(durationMs) }
+    val scrub = remember(session, frames) { TimelineScrub(session, state, durationMs, frames) }
+    LaunchedEffect(path, session, frames, frameRendered, showPlaybackControls) {
+        if (!streaming && session != null && frameRendered && showPlaybackControls &&
+            context.getSharedPreferences("appearance", 0).getBoolean("preload", true)) {
+            delay(300)
+            frames.prepare(path, context.getSystemService(android.os.PowerManager::class.java))
+        }
+    }
     var speedMenu by remember { mutableStateOf(false) }
 
-    DisposableEffect(path, lifecycle, retry, state.suspended) {
+    LaunchedEffect(recovering, recovery, state.suspended) {
+        if (recovering && !state.suspended) {
+            delay(350L shl (recovery - 1))
+            recovering = false
+        }
+    }
+    LaunchedEffect(path, session) {
+        val player = session?.player ?: return@LaunchedEffect
+        if (!streaming && player.currentMediaItem?.localConfiguration?.uri?.path?.endsWith(".stream") == true) {
+            val position = player.currentPosition.coerceAtLeast(0)
+            player.setMediaItem(MediaItem.fromUri(android.net.Uri.fromFile(File(path))), position)
+            player.prepare()
+        }
+    }
+    LaunchedEffect(path) {
+        if (!streaming && failed) failed = false
+    }
+    DisposableEffect(previewKey, lifecycle, retry, state.suspended, recovering, failed) {
+        val handler = android.os.Handler(android.os.Looper.getMainLooper())
         var owned: VideoPreviewSession? = null
+        var listener: Player.Listener? = null
         fun start() {
-            if (owned != null || state.suspended) return
+            if (owned != null || state.suspended || recovering || failed) return
             failed = false
             buffering = true
             frameRendered = false
-            val value = VideoPreviewSession(context)
+            val value = VideoPreviewSession(context, streaming, currentPath)
             owned = value
-            value.player.addListener(object : Player.Listener {
+            val events = object : Player.Listener {
                 override fun onIsPlayingChanged(isPlaying: Boolean) {
                     playing = isPlaying
                     state.positionMs = value.player.currentPosition.coerceAtLeast(0)
@@ -103,12 +146,32 @@ fun VideoPreview(
                 }
                 override fun onPlaybackStateChanged(playbackState: Int) {
                     buffering = playbackState == Player.STATE_BUFFERING
-                    if (playbackState == Player.STATE_READY) durationMs = value.player.duration.coerceAtLeast(0)
+                    if (!streaming && playbackState == Player.STATE_READY) durationMs = value.player.duration.coerceAtLeast(0)
                 }
-                override fun onRenderedFirstFrame() { frameRendered = true }
-                override fun onPlayerError(error: PlaybackException) { failed = true; buffering = false; playing = false }
-            })
-            value.open(path, state.positionMs)
+                override fun onRenderedFirstFrame() {
+                    frameRendered = true
+                    android.util.Log.d("PawPreview", "first frame " + value.player.videoSize.width + " stream=" + streaming)
+                }
+                override fun onPlayerError(error: PlaybackException) {
+                    if (owned !== value) return
+                    val decoderFailure = error.errorCode == PlaybackException.ERROR_CODE_DECODER_INIT_FAILED ||
+                        error.errorCode == PlaybackException.ERROR_CODE_DECODING_FAILED ||
+                        error.errorCode == PlaybackException.ERROR_CODE_DECODING_RESOURCES_RECLAIMED
+                    playing = false
+                    frameRendered = false
+                    if (!streaming && decoderFailure && recovery < 3) {
+                        recovery++
+                        recovering = true
+                        buffering = true
+                    } else {
+                        failed = true
+                        buffering = false
+                    }
+                }
+            }
+            listener = events
+            value.player.addListener(events)
+            value.open(currentPath, state.positionMs)
             value.setMuted(state.muted)
             value.player.repeatMode = if (state.loop) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
             value.player.setPlaybackSpeed(state.speed)
@@ -116,17 +179,41 @@ fun VideoPreview(
             session = value
         }
         fun stop() {
-            owned?.let { state.positionMs = it.player.currentPosition.coerceAtLeast(0); it.close() }
+            val current = owned ?: return
             owned = null
+            listener?.let(current.player::removeListener)
+            listener = null
+            state.positionMs = current.player.currentPosition.coerceAtLeast(0)
+            // Stop posts codec teardown to the playback thread. Release waits for it, so let the closing window draw first.
+            current.player.stop()
+            handler.postDelayed({ current.close() }, 100)
             session = null
             playing = false
         }
+        // Let the outgoing thumbnail or picker return its decoder buffers before preparing the preview.
+        val begin = Runnable { start() }
+        fun scheduleStart() {
+            handler.removeCallbacks(begin)
+            handler.postDelayed(begin, if (streaming) 0 else 160)
+        }
         val observer = LifecycleEventObserver { _, event ->
-            when (event) { Lifecycle.Event.ON_START -> start(); Lifecycle.Event.ON_STOP -> stop(); else -> Unit }
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> scheduleStart()
+                Lifecycle.Event.ON_PAUSE -> { handler.removeCallbacks(begin); stop() }
+                else -> Unit
+            }
         }
         lifecycle.addObserver(observer)
-        if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) start()
-        onDispose { lifecycle.removeObserver(observer); stop() }
+        onDispose { handler.removeCallbacks(begin); lifecycle.removeObserver(observer); stop() }
+    }
+    LaunchedEffect(session, state.requestedStill, durationMs) {
+        val time = state.requestedStill ?: return@LaunchedEffect
+        val player = session?.player ?: return@LaunchedEffect
+        if (durationMs <= 0) return@LaunchedEffect
+        player.pause()
+        state.positionMs = time.coerceIn(0, durationMs - 1)
+        player.seekTo(state.positionMs)
+        state.requestedStill = null
     }
     LaunchedEffect(session, state.muted, state.loop, state.speed) {
         session?.let {
@@ -140,7 +227,7 @@ fun VideoPreview(
         if (!playing || !showPlaybackControls) return@LaunchedEffect
         while (isActive && !current.isClosed) {
             state.positionMs = current.player.currentPosition.coerceAtLeast(0)
-            delay(20)
+            delay(33)
         }
     }
 
@@ -158,13 +245,16 @@ fun VideoPreview(
                         .clip(MaterialTheme.shapes.large),
                     contentAlignment = Alignment.Center,
                 ) {
-                    PlacementFrame(sourceAspect, scale, placement, onPlacement, Modifier.fillMaxSize()) { mediaModifier ->
-                        AndroidView(
-                            factory = { LayoutInflater.from(it).inflate(R.layout.video_surface, null) as PlayerView },
-                            update = { it.player = session?.player; it.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FILL },
-                            onRelease = { it.player = null },
-                            modifier = mediaModifier,
-                        )
+                    if (!recovering && !failed) PlacementFrame(sourceAspect, scale, placement, onPlacement, Modifier.fillMaxSize()) { mediaModifier ->
+                        val texture = remember(context) { TextureView(context) }
+                        AndroidView(factory = { texture }, modifier = mediaModifier)
+                        DisposableEffect(texture, session) {
+                            val owner = session
+                            owner?.player?.setVideoTextureView(texture)
+                            onDispose {
+                                if (owner != null && !owner.isClosed) owner.player.clearVideoTextureView(texture)
+                            }
+                        }
                     }
                     if (!frameRendered && !posterPath.isNullOrBlank()) {
                         PlacementFrame(sourceAspect, scale, placement, null, Modifier.fillMaxSize()) { mediaModifier ->
@@ -176,14 +266,22 @@ fun VideoPreview(
                             )
                         }
                     }
-                    if (dim > 0f) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = dim)))
-                    if (buffering && !failed) CircularProgressIndicator()
-                    if (failed) Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.errorContainer) {
-                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(stringResource(R.string.playback_error), style = MaterialTheme.typography.titleSmall)
-                            TextButton(onClick = { retry++ }) { Text(stringResource(R.string.retry)) }
+                    scrub.thumbnail?.let { bitmap ->
+                        PlacementFrame(sourceAspect, scale, placement, null, Modifier.fillMaxSize()) { mediaModifier ->
+                            androidx.compose.foundation.Image(bitmap.asImageBitmap(), null, mediaModifier, contentScale = ContentScale.FillBounds)
                         }
                     }
+                    if (dim > 0f) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = dim)))
+                    if (scrub.active) {
+                        ScrubTime(scrub, Modifier.align(Alignment.BottomCenter).padding(8.dp))
+                    } else if (buffering && !failed && !recovering) dev.pawllpaper.ui.designsystem.PawLoading(compact = true)
+                }
+                if (failed && !streaming) Surface(Modifier.align(Alignment.BottomCenter).fillMaxWidth(), shape = MaterialTheme.shapes.medium,
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(stringResource(R.string.playback_error), style = MaterialTheme.typography.titleSmall)
+                            TextButton(onClick = { recovery = 0; failed = false; retry++ }) { Text(stringResource(R.string.retry)) }
+                        }
                 }
             }
 
@@ -191,8 +289,8 @@ fun VideoPreview(
                 PlaybackTimeline(
                     state = state,
                     durationMs = durationMs,
-                    player = session?.player,
-                    enabled = !failed && durationMs > 0,
+                    scrub = scrub,
+                    enabled = !streaming && !failed && !recovering && durationMs > 0,
                 )
                 Row(
                     Modifier.fillMaxWidth(),
@@ -208,13 +306,43 @@ fun VideoPreview(
                                 player.playWhenReady = state.wantsPlayback
                             }
                         },
-                        enabled = session != null && !failed,
+                        enabled = session != null && !failed && !scrub.active,
                     ) { Text(stringResource(if (wantsPlayback) R.string.pause else R.string.play)) }
                     Text(
-                        stringResource(if (buffering) R.string.preview_buffering else if (playing) R.string.playing else R.string.paused),
+                        stringResource(if (scrub.active) R.string.scrubbing else if (buffering) R.string.preview_buffering else if (playing) R.string.playing else R.string.paused),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         style = MaterialTheme.typography.labelLarge,
                     )
+                }
+                if (onSaveStill != null) {
+                    if (!streaming && !state.wantsPlayback && durationMs > 0 && !failed) {
+                        val rate = frameRate?.takeIf { it.isFinite() && it >= 1f } ?: 30f
+                        val step = (1000.0 / rate + .5).toLong().coerceAtLeast(1)
+                        val time = state.positionMs
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween) {
+                            TextButton(enabled = time > 0, onClick = { state.previewStill(time - step) }) {
+                                Text(stringResource(R.string.back_ms, step))
+                            }
+                            Text("%d:%02d.%03d".format(time / 60000, time / 1000 % 60, time % 1000),
+                                style = MaterialTheme.typography.labelLarge)
+                            TextButton(enabled = time < durationMs - 1, onClick = { state.previewStill(time + step) }) {
+                                Text(stringResource(R.string.forward_ms, step))
+                            }
+                        }
+                    }
+                    OutlinedButton(
+                        enabled = frameRendered && !failed && !scrub.active && !buffering && durationMs > 0,
+                        onClick = {
+                            session?.player?.let { player ->
+                                player.pause()
+                                state.wantsPlayback = false
+                                state.positionMs = player.currentPosition.coerceIn(0, durationMs - 1)
+                                onSaveStill(state.positionMs)
+                                android.widget.Toast.makeText(context, R.string.frame_saved, android.widget.Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                    ) { Text(stringResource(R.string.use_current_frame)) }
                 }
                 ExpandableSection(stringResource(R.string.preview_options)) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -246,30 +374,153 @@ fun VideoPreview(
     }
 }
 
+private class TimelineScrub(
+    val session: VideoPreviewSession?,
+    private val state: VideoPreviewState,
+    private val duration: Long,
+    private val frames: ScrubFrames,
+) : Player.Listener {
+    var fraction by mutableStateOf<Float?>(null)
+        private set
+    val active by derivedStateOf { fraction != null }
+    var thumbnail by mutableStateOf<android.graphics.Bitmap?>(null)
+        private set
+    private var start = 0L
+    private var resume = false
+    private var pending: Long? = null
+    private var waiting = false
+    private var approximate = false
+    private val handler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val nextFrame = Runnable {
+        waiting = false
+        seekLatest()
+    }
+    private val settle = Runnable {
+        if (fraction != null && session != null && !session.isClosed) {
+            pending = null
+            waiting = true
+            approximate = false
+            session.seekPreview(timeMs().coerceAtMost(duration - 1), fast = false)
+        }
+    }
+
+    fun attach() { session?.player?.addListener(this) }
+
+    fun detach() {
+        handler.removeCallbacks(nextFrame)
+        handler.removeCallbacks(settle)
+        if (session == null || session.isClosed) return
+        session.player.removeListener(this)
+        finish(cancel = true)
+    }
+
+    fun move(value: Float) {
+        if (session == null || session.isClosed || duration <= 0) return
+        val player = session.player
+        if (fraction == null) {
+            start = player.currentPosition
+            resume = player.playWhenReady && player.playbackState != Player.STATE_ENDED
+            player.pause()
+            player.volume = 0f
+        }
+        fraction = value
+        val target = timeMs().coerceAtMost(duration - 1)
+        thumbnail = frames.nearest(target)
+        pending = if (thumbnail == null) target else null
+        seekLatest()
+        if (duration > 4000 || thumbnail != null) {
+            handler.removeCallbacks(settle)
+            handler.postDelayed(settle, 190)
+        }
+    }
+
+    // Decode one frame at a time. Queuing every touch event can starve the decoder on long GOPs.
+    private fun seekLatest() {
+        val target = pending ?: return
+        if (waiting || session == null || session.isClosed) return
+        pending = null
+        if (session.player.currentPosition == target) return
+        waiting = true
+        approximate = duration > 4000
+        session.seekPreview(target, fast = approximate)
+        // Seeking twice to the same keyframe produces no new frame callback.
+        handler.postDelayed(nextFrame, 100)
+    }
+
+    override fun onRenderedFirstFrame() {
+        if (!approximate && session?.player?.currentPosition == timeMs()) thumbnail = null
+        handler.removeCallbacks(nextFrame)
+        nextFrame.run()
+    }
+
+    override fun onPlayerError(error: PlaybackException) {
+        resume = false
+        finish(cancel = true)
+    }
+
+    fun finish(cancel: Boolean = false) {
+        val value = fraction ?: return
+        handler.removeCallbacks(nextFrame)
+        handler.removeCallbacks(settle)
+        fraction = null
+        thumbnail = null
+        pending = null
+        waiting = false
+        if (session == null || session.isClosed) return
+        val target = if (cancel) start else (duration * value).toLong().coerceIn(0, duration - 1)
+        val player = session.player
+        if ((approximate || player.currentPosition != target) && player.playerError == null) {
+            session.seekPreview(target, fast = false)
+        }
+        approximate = false
+        state.positionMs = target
+        session.setMuted(state.muted)
+        state.wantsPlayback = resume && state.wantsPlayback
+        player.playWhenReady = state.wantsPlayback
+    }
+
+    fun timeMs() = (duration * (fraction ?: 0f)).toLong()
+}
+
+@Composable
+private fun ScrubTime(scrub: TimelineScrub, modifier: Modifier) {
+    val tenths = scrub.timeMs() / 100
+    Surface(modifier.testTag("scrub-time"), shape = MaterialTheme.shapes.large,
+        color = Color.Black.copy(alpha = .74f), contentColor = Color.White) {
+        Text(remember(tenths) { DateUtils.formatElapsedTime(tenths / 10) + "." + tenths % 10 },
+            Modifier.padding(horizontal = 12.dp, vertical = 5.dp), style = MaterialTheme.typography.labelLarge)
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun PlaybackTimeline(state: VideoPreviewState, durationMs: Long, player: Player?, enabled: Boolean) {
-    var dragFraction by remember(player, durationMs) { mutableStateOf<Float?>(null) }
-    val observedPosition = state.positionMs
-    val currentFraction = if (durationMs > 0) (observedPosition.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
-    val shownPosition = dragFraction?.let { (durationMs * it).toLong() } ?: observedPosition
-    val fraction = dragFraction ?: currentFraction
-    val sliderState = remember(player, durationMs) { SliderState(value = fraction) }
-    SideEffect { sliderState.value = fraction }
+private fun PlaybackTimeline(state: VideoPreviewState, durationMs: Long, scrub: TimelineScrub, enabled: Boolean) {
+    val player = scrub.session?.player
+    val interactions = remember(scrub) { MutableInteractionSource() }
+    DisposableEffect(scrub) {
+        scrub.attach()
+        onDispose { scrub.detach() }
+    }
+    LaunchedEffect(interactions) {
+        interactions.interactions.collect { if (it is DragInteraction.Cancel) scrub.finish(cancel = true) }
+    }
+    val sliderState = remember(scrub) { SliderState() }
+    LaunchedEffect(scrub, state) {
+        snapshotFlow {
+            scrub.fraction ?: if (durationMs > 0) (state.positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
+        }.collect { sliderState.value = it }
+    }
+    val seconds by remember(scrub, state) {
+        derivedStateOf { (scrub.fraction?.let { (durationMs * it).toLong() } ?: state.positionMs) / 1000 }
+    }
     Column {
         val label = stringResource(R.string.playback_position)
         Slider(
             state = sliderState,
             enabled = enabled && player != null,
-            onValueChange = { dragFraction = it },
-            onValueChangeFinished = {
-                dragFraction?.let {
-                    val position = (it * durationMs).toLong()
-                    player?.seekTo(position)
-                    state.positionMs = position
-                }
-                dragFraction = null
-            },
+            interactionSource = interactions,
+            onValueChange = { scrub.move(it) },
+            onValueChangeFinished = { scrub.finish() },
             modifier = Modifier.fillMaxWidth().semantics { contentDescription = label },
             track = { sliderState ->
                 SliderDefaults.Track(
@@ -282,8 +533,8 @@ private fun PlaybackTimeline(state: VideoPreviewState, durationMs: Long, player:
             },
         )
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(DateUtils.formatElapsedTime(shownPosition / 1000), style = MaterialTheme.typography.labelMedium)
-            Text(DateUtils.formatElapsedTime(durationMs / 1000), style = MaterialTheme.typography.labelMedium,
+            Text(remember(seconds) { DateUtils.formatElapsedTime(seconds) }, style = MaterialTheme.typography.labelMedium)
+            Text(remember(durationMs) { DateUtils.formatElapsedTime(durationMs / 1000) }, style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }

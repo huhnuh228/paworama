@@ -36,11 +36,13 @@ object DesktopDiscovery {
 }
 
 class DesktopAuthException(val status: String) : IOException("Desktop rejected pairing")
+class DesktopSessionClosedException : EOFException("Desktop closed the connection")
 class DesktopKeyChangedException : IOException("Desktop identity changed. Pair again to trust the new key.")
 interface DesktopTransferSink {
     fun start(file: String, title: String, size: Long)
     suspend fun data(bytes: ByteArray)
     fun cancel()
+    fun cancelFromDesktop() = cancel()
 }
 
 class DesktopSession : Closeable {
@@ -89,11 +91,11 @@ class DesktopSession : Closeable {
                 }
                 try {
                     while (currentCoroutineContext().isActive) {
-                        val command = JSONObject(String(crypt(Cipher.DECRYPT_MODE, readFrame(input, 4096)), Charsets.UTF_8))
+                        val command = JSONObject(String(crypt(Cipher.DECRYPT_MODE, readFrame(input, 4096, allowSessionEnd = true)), Charsets.UTF_8))
                         when (command.optString("command")) {
                             "beginUpload" -> Unit
                             "transmissionStart" -> sink.start(command.optString("file"), command.optString("title"), command.getLong("size"))
-                            "transmissionCancel" -> sink.cancel()
+                            "transmissionCancel" -> sink.cancelFromDesktop()
                             "transmissionContinue" -> {
                                 if (command.optLong("size") > 0) {
                                     val bytes = crypt(Cipher.DECRYPT_MODE, readFrame(input, 1_048_592))
@@ -107,13 +109,13 @@ class DesktopSession : Closeable {
             }
         } finally { sink.cancel(); close(); socket = null }
     }
-    private suspend fun readFrame(input: DataInputStream, limit: Int): ByteArray {
-        val header = readExactly(input, 4)
+    private suspend fun readFrame(input: DataInputStream, limit: Int, allowSessionEnd: Boolean = false): ByteArray {
+        val header = readExactly(input, 4, allowSessionEnd)
         val length = java.nio.ByteBuffer.wrap(header).order(java.nio.ByteOrder.LITTLE_ENDIAN).int
         if (length !in 1..limit) throw IOException("Invalid desktop frame length")
         return readExactly(input, length)
     }
-    private suspend fun readExactly(input: DataInputStream, length: Int): ByteArray {
+    private suspend fun readExactly(input: DataInputStream, length: Int, allowSessionEnd: Boolean = false): ByteArray {
         val bytes = ByteArray(length)
         var offset = 0
         var lastData = android.os.SystemClock.elapsedRealtime()
@@ -121,10 +123,17 @@ class DesktopSession : Closeable {
             currentCoroutineContext().ensureActive()
             try {
                 val count = input.read(bytes, offset, length - offset)
-                if (count < 0) throw EOFException()
+                if (count < 0) {
+                    if (allowSessionEnd && offset == 0) throw DesktopSessionClosedException()
+                    throw EOFException()
+                }
                 offset += count; lastData = android.os.SystemClock.elapsedRealtime()
             } catch (error: SocketTimeoutException) {
                 if (android.os.SystemClock.elapsedRealtime() > handshakeDeadline || (offset > 0 && android.os.SystemClock.elapsedRealtime() - lastData > 30_000)) throw error
+            } catch (error: SocketException) {
+                currentCoroutineContext().ensureActive()
+                if (allowSessionEnd && offset == 0) throw DesktopSessionClosedException()
+                throw error
             }
         }
         return bytes

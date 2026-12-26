@@ -25,14 +25,16 @@ sealed interface ImportResult {
     data object Failed : ImportResult
 }
 
-class WallpaperRepository(context: Context, private val database: WallpaperDatabase, private val root: File = File(context.filesDir, "wallpapers")) {
+class WallpaperRepository(context: Context, internal val database: WallpaperDatabase, internal val root: File = File(context.filesDir, "wallpapers")) {
     private val context = context.applicationContext
-    private val mutex = Mutex()
+    internal val mutex = Mutex()
     val wallpapers = database.wallpapers().observeAll().map { rows ->
-        rows.map { Wallpaper(WallpaperId(it.id), it.title, WallpaperKind.valueOf(it.kind), it.filePath, it.thumbnailPath, it.sizeBytes) }
+        rows.map { Wallpaper(WallpaperId(it.id), it.title, WallpaperKind.valueOf(it.kind), it.filePath, it.thumbnailPath, it.sizeBytes, it.importedAt) }
     }
 
-    suspend fun import(uri: Uri): ImportResult = withContext(Dispatchers.IO) {
+    suspend fun import(uri: Uri): ImportResult = importMedia(uri) {}
+
+    suspend fun importMedia(uri: Uri, resolved: (String) -> Unit): ImportResult = withContext(Dispatchers.IO) {
         mutex.withLock {
             root.mkdirs()
             root.listFiles()?.filter { it.name.startsWith(".import-") }?.forEach { it.deleteRecursively() }
@@ -66,7 +68,10 @@ class WallpaperRepository(context: Context, private val database: WallpaperDatab
                     }
                 } ?: throw IOException("Cannot open document")
                 val id = digest.digest().joinToString("") { "%02x".format(it) }
-                if (database.wallpapers().find(id) != null) return@withLock ImportResult.Duplicate
+                if (database.wallpapers().find(id) != null) {
+                    resolved(id)
+                    return@withLock ImportResult.Duplicate
+                }
                 val thumbnail = thumbnail(media, kind) ?: return@withLock ImportResult.Unsupported
                 try {
                     File(staging, "thumbnail.jpg").outputStream().use { check(thumbnail.compress(Bitmap.CompressFormat.JPEG, 85, it)) }
@@ -82,6 +87,7 @@ class WallpaperRepository(context: Context, private val database: WallpaperDatab
                         File(destination, "media").length(), System.currentTimeMillis()))
                     committed = true
                 }
+                resolved(id)
                 ImportResult.Added
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -108,6 +114,7 @@ class WallpaperRepository(context: Context, private val database: WallpaperDatab
                 try { database.wallpapers().delete(id) }
                 catch (error: Exception) { if (moved) check(trash.renameTo(directory)); throw error }
                 if (moved) trash.deleteRecursively()
+                VisualSamples.forget(context, id)
             }
             root.listFiles()?.filter { it.name.startsWith(".deleted-") }?.forEach { it.deleteRecursively() }
         }
@@ -148,7 +155,24 @@ class WallpaperRepository(context: Context, private val database: WallpaperDatab
     }
 
     suspend fun importProject(uri: Uri, folder: Boolean = false, progress: (ProjectImportProgress) -> Unit = {}): ImportResult =
-        withContext(Dispatchers.IO) { mutex.withLock { ProjectImporter(context, database, root, ::thumbnail).import(uri, folder, progress) } }
+        importProjectWithId(uri, folder, progress) {}
+
+    suspend fun importProjectWithId(
+        uri: Uri,
+        folder: Boolean = false,
+        progress: (ProjectImportProgress) -> Unit = {},
+        resolved: (String) -> Unit,
+    ): ImportResult = withContext(Dispatchers.IO) {
+        mutex.withLock { ProjectImporter(context, database, root, ::thumbnail).import(uri, folder, progress, resolved) }
+    }
+
+    suspend fun withExistingProject(id: String, action: () -> Unit) = withContext(Dispatchers.IO) {
+        mutex.withLock {
+            if (id.startsWith("project-") && database.wallpapers().find(id)?.let { File(it.filePath).isFile } == true) {
+                action()
+            }
+        }
+    }
 
     private fun displayName(uri: Uri): String {
         if (uri.scheme == "content") {

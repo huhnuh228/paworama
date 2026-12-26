@@ -5,10 +5,9 @@
 <string name="backup_exported">Backup saved.</string>
 <string name="backup_restored">Settings and playlists restored. Reapply a playlist to update the active rotation.</string>
 <string name="backup_error">Could not save or restore this backup. Check that the file is a Paworama backup for this screen and that storage is available.</string>
-<string name="shortcuts_help">Long-press the app icon for Next wallpaper, Your playlists and Last wallpaper. Add the Next wallpaper tile from Android’s Quick Settings editor.</string>
+<string name="shortcuts_help">Long-press the app icon for Next wallpaper, Your playlists and Last wallpaper. Open Settings → Quick Settings tiles to add Previous, Next, Pause rotation or Random wallpaper. Long-press a tile to change which screen it controls.</string>
 <string name="display_title">Screens and displays</string>
 <string name="display_help">Choose Home, Lock, or both in Android’s wallpaper confirmation. Each wallpaper surface uses its own renderer and fits its display size. Separate external-display profiles and scene-specific controls are not available yet.</string>
-<string name="settings_light_theme">Light theme</string>
 <string name="settings_everyday">Everyday shortcuts</string>
 <string name="backup_summary">A .paws backup includes preferences, wallpaper controls and playlists. Wallpaper files and desktop pairings stay on this device.</string>
 <string name="playlist_backup_title">Playlist backup</string>
@@ -16,4 +15,21 @@
 <string name="export_playlists">Export playlists</string>
 <string name="restore_playlists">Restore playlists</string>
 <string name="playlist_backup_restored">Playlists restored. Reapply a playlist to update the active rotation.</string>
+    <string name="share_backup">Share backup</string>
+    <string name="backup_include_wallpapers">Include wallpapers</string>
+    <string name="backup_media_estimate">About %1$s of media, plus backup metadata.</string>
+    <string name="backup_media_empty">No wallpapers are available for this backup.</string>
+    <string name="theme_system">System</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_dark">Dark</string>
+    <string name="customize">Customize</string>
+    <string name="playback">Playback</string>
+    <string name="playback_summary">Battery Saver and startup</string>
+    <string name="gallery">Library and previews</string>
+    <string name="quick_tiles">Quick Settings tiles</string>
+    <string name="storage">Storage</string>
+    <string name="backups">Backups</string>
+    <string name="support">Help</string>
+    <string name="updates">Updates</string>
+    <string name="back">Back to settings</string>
 </resources>

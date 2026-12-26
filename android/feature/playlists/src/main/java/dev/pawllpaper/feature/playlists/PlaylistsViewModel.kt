@@ -16,8 +16,14 @@ class PlaylistsViewModel(private val repository: ConfigurationRepository) : View
     val error = _error.asStateFlow()
     init { load() }
     fun load() { viewModelScope.launch { try { repository.load(); _error.value = false } catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { _error.value = true } } }
-    fun save(playlist: WallpaperPlaylist, onSaved: () -> Unit) = mutate { repository.savePlaylist(playlist); onSaved() }
-    fun delete(id: String) = mutate { repository.deletePlaylist(id) }
+    fun save(
+        playlist: WallpaperPlaylist,
+        schedules: Map<ScheduleScreen, DayNightSchedule> = emptyMap(),
+        onSaved: () -> Unit,
+    ) = mutate { repository.savePlaylist(playlist, schedules); onSaved() }
+    fun delete(id: String, onDeleted: (ConfigurationRepository.DeletedPlaylist) -> Unit) = mutate {
+        repository.deletePlaylist(id)?.let(onDeleted)
+    }
     private fun mutate(block: suspend () -> Unit) {
         if (_busy.value) return
         _busy.value = true; _error.value = false

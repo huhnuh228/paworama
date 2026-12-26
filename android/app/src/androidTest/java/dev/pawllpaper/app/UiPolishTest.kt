@@ -17,6 +17,39 @@ import org.junit.Assert.*
 
 class UiPolishTest {
     @get:Rule val compose = createComposeRule()
+    @Test fun longPressDeleteRequiresConfirmation() {
+        val items = listOf("Lake", "Forest").map { Wallpaper(WallpaperId(it), it, WallpaperKind.Image) }
+        var removed = emptyList<Wallpaper>()
+        compose.setContent {
+            PawllpaperTheme {
+                LibraryScreen(360, galleryCopy, LibraryState(items, false), ImportProgress(), {}, {},
+                    onBulkAction = { batch, action, done ->
+                        assertEquals(LibraryBatchAction.Delete, action)
+                        removed = batch
+                        done()
+                    })
+            }
+        }
+        compose.onNode(hasText("Lake") and hasClickAction()).performScrollTo().performTouchInput { longClick() }
+        compose.onNodeWithText("Select all shown").performClick()
+        compose.onNodeWithText("Delete").performClick()
+        compose.onNodeWithText("Delete 2 wallpapers?").assertIsDisplayed()
+        compose.onNodeWithText("Cancel").performClick()
+        assertTrue(removed.isEmpty())
+        compose.onNodeWithText("Delete").performClick()
+        compose.onNodeWithText("Delete permanently").performClick()
+        compose.runOnIdle { assertEquals(items.toSet(), removed.toSet()) }
+    }
+
+    @Test fun delayedLoaderSkipsFastLoads() {
+        val progress = SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.ProgressBarRangeInfo)
+        compose.mainClock.autoAdvance = false
+        compose.setContent { PawllpaperTheme { PawLoading() } }
+        compose.mainClock.advanceTimeBy(150)
+        compose.onNode(progress).assertDoesNotExist()
+        compose.mainClock.advanceTimeBy(250)
+        compose.onNode(progress).assertIsDisplayed()
+    }
     @Test fun detailsKeepApplyReachableAtDoubleTextSizeAndClearSearch() {
         val media = Wallpaper(WallpaperId("image"), "Long wallpaper title for a small screen", WallpaperKind.Image)
         var applied = false

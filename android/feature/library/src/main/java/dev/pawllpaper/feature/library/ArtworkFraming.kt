@@ -1,19 +1,14 @@
 package dev.pawllpaper.feature.library
 
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
-import android.media.MediaMetadataRetriever
-import android.os.Build
+import dev.pawllpaper.core.storage.VisualSamples
 import dev.pawllpaper.core.model.FramingSubject
 import dev.pawllpaper.core.model.FramingSuggestion
 import dev.pawllpaper.core.model.Wallpaper
-import dev.pawllpaper.core.model.WallpaperKind
 import dev.pawllpaper.core.model.WallpaperPlacement
 import dev.pawllpaper.core.model.WallpaperScale
 import dev.pawllpaper.core.model.suggestFraming
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlin.math.abs
 
@@ -23,54 +18,32 @@ internal suspend fun suggestArtworkFraming(
     wallpaper: Wallpaper,
     sourceAspect: Float?,
     screenAspect: Float,
-): FramingSuggestion? = withContext(Dispatchers.IO) {
-    val regions = mutableListOf<List<FramingSubject>>()
-    var aspect = sourceAspect
-    if (wallpaper.kind == WallpaperKind.Video && Build.VERSION.SDK_INT >= 27) {
-        MediaMetadataRetriever().useForFraming { retriever ->
-            retriever.setDataSource(wallpaper.filePath)
-            val durationMs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
-                ?.toLongOrNull() ?: return@useForFraming
-            for (fraction in listOf(.1, .3, .5, .7, .9)) {
-                currentCoroutineContext().ensureActive()
-                val bitmap = retriever.getScaledFrameAtTime(
-                    (durationMs * fraction * 1000).toLong(),
-                    MediaMetadataRetriever.OPTION_CLOSEST, SampleSize, SampleSize,
-                )
-                if (bitmap != null) {
-                    try {
-                        regions.add(listOfNotNull(artworkRegion(bitmap)))
-                    } finally {
-                        bitmap.recycle()
-                    }
-                }
-            }
-        }
-    }
-    if (regions.isEmpty()) {
-        val bitmap = BitmapFactory.decodeFile(wallpaper.thumbnailPath) ?: return@withContext null
-        try {
-            if (aspect == null) aspect = bitmap.width.toFloat() / bitmap.height
-            regions.add(listOfNotNull(artworkRegion(bitmap)))
-        } finally {
-            bitmap.recycle()
-        }
-    }
-
-    val ratio = aspect ?: return@withContext null
-    if (!ratio.isFinite() || ratio <= 0f || !screenAspect.isFinite() || screenAspect <= 0f) {
-        return@withContext null
-    }
+    progress: suspend (Int) -> Unit = {},
+): FramingSuggestion? = withContext(Dispatchers.Default) {
+    val samples = VisualSamples.frames(wallpaper, progress = progress)
+    val first = samples.firstOrNull()?.bitmap ?: return@withContext null
+    val aspect = sourceAspect ?: (first.width.toFloat() / first.height)
+    if (!aspect.isFinite() || aspect <= 0f || screenAspect <= 0f) return@withContext null
+    val regions = samples.map { listOfNotNull(artworkRegion(it.bitmap)) }
+    if (regions.all { it.isEmpty() }) return@withContext null
     if (regions.any { it.isEmpty() }) return@withContext FramingSuggestion(WallpaperScale.Fit, WallpaperPlacement())
-    suggestFraming(ratio, screenAspect, regions) ?: FramingSuggestion(WallpaperScale.Fill, WallpaperPlacement())
+    suggestFraming(aspect, screenAspect, regions) ?: FramingSuggestion(WallpaperScale.Fill, WallpaperPlacement())
 }
 
-private inline fun MediaMetadataRetriever.useForFraming(block: (MediaMetadataRetriever) -> Unit) {
-    try {
-        block(this)
-    } finally {
-        release()
+internal fun stillScore(bitmap: Bitmap): Double {
+    val sample = Bitmap.createScaledBitmap(bitmap, 64, 64, true)
+    val pixels = IntArray(4096)
+    sample.getPixels(pixels, 0, 64, 0, 0, 64, 64)
+    if (sample !== bitmap) sample.recycle()
+    val light = pixels.map { ((it shr 16 and 255) * 3 + (it shr 8 and 255) * 6 + (it and 255)) / 10 }
+    var sharpness = 0.0
+    for (y in 1..62) for (x in 1..62) {
+        val i = y * 64 + x
+        val edge = abs(4 * light[i] - light[i-1] - light[i+1] - light[i-64] - light[i+64])
+        val weight = if (x in 12..51 && y in 8..55) 1.5 else 1.0
+        sharpness += edge * weight
     }
+    return sharpness / 3844 - abs(light.average() - 128) / 12 - light.count { it < 8 || it > 247 } / 200.0
 }
 
 private fun artworkRegion(bitmap: Bitmap): FramingSubject? {

@@ -27,6 +27,13 @@ class GitHubUpdatesTest {
         assertEquals(UpdateCheck.MissingApk, parseGitHubRelease(release().put("assets", JSONArray()), "1.0.0", repository))
     }
 
+    @Test fun matchesTheActualAssetCase() {
+        val data = release()
+        data.getJSONArray("assets").getJSONObject(0).put("name", "paworama.apk")
+            .put("browser_download_url", "https://github.com/$repository/releases/download/v1.10.0/paworama.apk")
+        assertTrue(parseGitHubRelease(data, "1.0.0", repository) is UpdateCheck.Available)
+    }
+
     @Test fun rejectsUntrustedUrlsAndMissingDigests() {
         val untrusted = release()
         untrusted.getJSONArray("assets").getJSONObject(0).put("browser_download_url", "https://example.invalid/Paworama.apk")

@@ -20,9 +20,9 @@
 <string name="pairing_status">Automatic discovery and Wallpaper Engine desktop pairing are still being built. Project import works without an account or a desktop connection.</string>
 <string name="scene_status">Scene, web and application projects are preserved. Playback for these formats is not available yet.</string>
 <string name="desktop_connect">Connect your desktop</string>
-<string name="desktop_connect_help">Open mobile pairing in your desktop app or Pawllpaper helper. Keep both devices on the same Wi-Fi.</string>
+<string name="desktop_connect_help">Open mobile pairing in your desktop app or start the Paworama helper. Keep both devices on the same local network.</string>
 <string name="connected_to">Connected to %1$s</string>
-<string name="keep_open">Keep this screen open while sending wallpapers from the desktop.</string>
+<string name="keep_open">Keep Paworama open while sending wallpapers from the desktop.</string>
 <string name="receive_progress">Received %1$s of %2$s</string>
 <string name="disconnect">Disconnect</string>
 <string name="find_desktop">Find desktops on Wi-Fi</string>
@@ -41,11 +41,20 @@
 <string name="devices_manual">Enter address manually</string>
 <string name="devices_hide_manual">Hide connection details</string>
 <string name="devices_advanced">Port and connection help</string>
-<string name="devices_pin_help">Enter the 4-digit desktop code. Leave blank for a saved desktop.</string>
+<string name="devices_pin_help">Enter the four-digit desktop code for a new pairing. Use Reconnect for a remembered desktop.</string>
 <string name="devices_show_pin">Show</string>
 <string name="devices_hide_pin">Hide</string>
 <string name="devices_no_results">No desktops found. Check mobile pairing on your desktop, or enter its address manually.</string>
 <string name="devices_tab_connect">Connect</string>
 <string name="devices_tab_import">Import</string>
     <string name="devices_local_network_permission">Allow local network access in Android Settings to find or connect to a desktop.</string>
+    <string name="devices_forget">Forget desktop</string>
+    <string name="devices_forget_body">Remove the saved pairing for %1$s from this phone? You will need to pair again to reconnect.</string>
+    <string name="devices_remembered">Remembered desktops</string>
+    <string name="devices_remembered_subtitle">Tap to reconnect</string>
+    <string name="devices_forget_named">Forget desktop %1$s</string>
+    <string name="devices_reconnect">Reconnect</string>
+    <string name="devices_receipt">Latest desktop transfer</string>
+    <string name="devices_receipt_file_size">Package size · %1$s</string>
+    <string name="open_wallpaper">Open wallpaper</string>
 </resources>

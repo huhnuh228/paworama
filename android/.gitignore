@@ -1,0 +1,9 @@
+/.gradle/
+/.kotlin/
+**/build/
+/local.properties
+
+# Local screen captures and UI dumps
+/validation/*.png
+/validation/*window.xml
+/validation/dev.*.txt

@@ -17,9 +17,42 @@ class ConfigurationRepositoryTest {
         repository = ConfigurationRepository(context, File(root, "config.json"))
     }
     @After fun cleanup() { root.deleteRecursively() }
+    @Test fun stillAndPlaybackOptionsSurviveSettingsRestore() = runBlocking {
+        val options = AppearancePreferences(startFade = false, autoplay = false, preload = false,
+            scanLimit = 48, tileTarget = "Lock", compact = true, inlinePreviews = false, smarty = true)
+        repository.saveLibraryPreferences("video", WallpaperPreferences(stillMs = 1573))
+        val data = repository.export(options)
+        repository.saveLibraryPreferences("video", WallpaperPreferences())
+        assertEquals(options, repository.restore(data))
+        assertEquals(1573L, repository.configuration.value.library.getValue("video").stillMs)
+        assertFalse(data.contains("boot_wallpaper"))
+    }
+
+    @Test fun undoRestoresOrderAndOnlyUnchangedSchedules() = runBlocking {
+        val first = WallpaperPlaylist("a", "One", listOf("two", "one"),
+            entryControls = mapOf("one" to WallpaperControls(speed = 2f)))
+        val second = WallpaperPlaylist("b", "Two", listOf("three"))
+        repository.savePlaylist(first)
+        repository.savePlaylist(second)
+        val home = DayNightSchedule(dayPlaylist = "a", nightPlaylist = "b", fallbackPlaylist = "a")
+        val lock = DayNightSchedule(nightPlaylist = "a")
+        repository.saveSchedule(ScheduleScreen.Home, home)
+        repository.saveSchedule(ScheduleScreen.Lock, lock)
+        val deleted = checkNotNull(repository.deletePlaylist("a"))
+        assertNull(repository.configuration.value.schedules[ScheduleScreen.Lock])
+        val newer = DayNightSchedule(dayPlaylist = "b")
+        repository.saveSchedule(ScheduleScreen.Lock, newer)
+        repository.undoDelete(deleted)
+        assertEquals(listOf(first, second), repository.configuration.value.playlists)
+        assertEquals(mapOf(ScheduleScreen.Home to home, ScheduleScreen.Lock to newer), repository.configuration.value.schedules)
+        repository.savePlaylist(first.copy(title = "Edited"))
+        repository.undoDelete(deleted)
+        assertEquals("Edited", repository.configuration.value.playlists.last().title)
+    }
+
     @Test fun controlsAndOrderedPlaylistsSurviveReopenAndBackupMergesReferences() = runBlocking {
         val playlist = WallpaperPlaylist("first", "Evening", listOf("one", "two"), 60, true)
-        val controls = WallpaperControls(WallpaperScale.Fit, 0.5f, false, false)
+        val controls = WallpaperControls(WallpaperScale.Fit, 0.5f, false, false, placement = WallpaperPlacement(scroll = true, saturation = .65f, contrast = 1.3f, warmth = -.2f, mirror = true, travel = .35f))
         repository.savePlaylist(playlist); repository.saveControls("one", controls)
         val appearance = AppearancePreferences(false, true, true)
         val backup = repository.export(appearance)

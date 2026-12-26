@@ -1,2 +1,16 @@
 <resources><string name="wallpaper_name">Paworama</string><string name="wallpaper_description">Your local images, videos and GIFs. Open Paworama to choose a wallpaper.</string><string name="next_wallpaper_tile">Next wallpaper</string>
+    <string name="previous_tile">Previous wallpaper</string>
+    <string name="pause_tile">Pause rotation</string>
+    <string name="resume_tile">Resume rotation</string>
+    <string name="both_screens">Home and Lock</string>
+    <string name="tile_position">%1$d of %2$d</string>
+    <string name="tile_saving">Battery Saver</string>
+    <string name="tile_screen_position">%1$s · %2$d/%3$d</string>
+    <string name="shuffle_tile">Random wallpaper</string>
+    <string name="tile_choose">Open playlists</string>
+    <string name="tile_paused">Rotation paused</string>
+    <string name="tile_next_hint">Move forward one wallpaper</string>
+    <string name="tile_previous_hint">Go back one wallpaper</string>
+    <string name="tile_pause_hint">Pause or resume the timer</string>
+    <string name="tile_shuffle_hint">Pick a different wallpaper without reordering</string>
 </resources>

@@ -31,7 +31,7 @@
 <string name="wallpaper_framing">Wallpaper framing</string><string name="fill_screen">Fill screen</string><string name="fit_screen">Fit entire image</string>
 <string name="set_wallpaper">Set wallpaper</string><string name="preparing_wallpaper">Preparing preview…</string>
 <string name="apply_help">Choose Home or Lock screen in Android’s preview. Videos and GIFs loop silently.</string>
-<string name="project_preserved">All project assets are stored offline. Playback for this format is not available yet.</string>
+<string name="project_preserved">This project cannot play on Android in Paworama. Choose Export project ZIP in the menu to save the original files and assets.</string>
 <string name="remember_controls">Remember these controls</string>
 <string name="library_clear_search">Clear search</string>
 <string name="library_file_info">File information</string>
@@ -53,4 +53,69 @@
 <string name="library_media_filter">Media type</string>
 <string name="library_percent">%1$d%%</string>
 <string name="library_appearance">Appearance</string>
+    <string name="library_share">Share</string>
+    <string name="playlist_entry_scope">Controls for this playlist only</string>
+    <string name="playlist_entry_reset">Reset to Library settings</string>
+    <string name="library_tags">Tags</string>
+    <string name="library_tags_help">Separate tags with commas. Use up to 20 tags of 32 characters each.</string>
+    <string name="sort_largest">Largest first</string>
+    <string name="sort_smallest">Smallest first</string>
+    <string name="sort_type">Sort by type</string>
+    <string name="search_titles_tags">Search titles or tags</string>
+    <string name="bulk_select">Select</string>
+    <string name="bulk_exit">Exit selection</string>
+    <string name="bulk_select_shown">Select all shown</string>
+    <string name="bulk_favorite">Favorite</string>
+    <string name="bulk_unfavorite">Unfavorite</string>
+    <string name="bulk_archive">Archive</string>
+    <string name="bulk_unarchive">Unarchive</string>
+    <string name="bulk_playlist">Add to playlist</string>
+    <string name="bulk_new_playlist">New playlist</string>
+    <string name="bulk_playlist_name">Playlist name</string>
+    <string name="bulk_create">Create and add</string>
+    <string name="bulk_no_manual">Create a playlist that you can add wallpapers to manually.</string>
+    <plurals name="bulk_selection_count"><item quantity="one">%d selected</item><item quantity="other">%d selected</item></plurals>
+    <plurals name="bulk_hidden_count"><item quantity="one">%d selected wallpaper is outside these filters</item><item quantity="other">%d selected wallpapers are outside these filters</item></plurals>
+    <plurals name="bulk_unsupported"><item quantity="one">%d selected file is unsupported in playlists.</item><item quantity="other">%d selected files are unsupported in playlists.</item></plurals>
+    <string name="stored_only">Stored only</string>
+    <string name="pick_still">Smarty · Pick a still</string>
+    <string name="suggest_crop">Smarty · Suggest framing</string>
+    <string name="vision_no_result">No clear suggestion for this wallpaper. Your settings are unchanged.</string>
+    <string name="saved_still">Battery Saver frame · %1$s</string>
+    <string name="still_reset">Use first frame</string>
+    <string name="still_explanation">Choose a frame to show when Battery Saver stills are enabled. The clearest candidate comes first.</string>
+    <string name="current_crop">Current</string>
+    <string name="new_crop">Suggested</string>
+    <string name="save_still">Save still</string>
+    <string name="use_crop">Try framing</string>
+    <string name="edit_still">Adjust on timeline</string>
+    <string name="edit_crop">Drag or pinch the suggested preview to adjust it.</string>
+    <string name="battery_frame">Battery Saver frame</string>
+    <string name="crop_help">Framing suggestions</string>
+    <string name="center_frame">Center</string>
+    <string name="inline_speed">1.5×</string>
+    <string name="bulk_clear_shown">Clear shown</string>
+    <string name="inline_normal">1×</string>
+    <string name="saturation">Saturation</string>
+    <string name="contrast">Contrast</string>
+    <string name="warmth">Warmth</string>
+    <string name="mirror">Flip horizontally</string>
+    <string name="reset_colors">Reset colors</string>
+    <string name="pan_pages">Scroll with Home screens</string>
+    <string name="pan_help">Pan across the wallpaper as you swipe pages. Requires a launcher that reports page movement.</string>
+    <string name="scroll_distance">Scroll distance</string>
+    <string name="try_scroll">Swipe preview</string>
+    <string name="finish_scroll">Done</string>
+    <string name="range_start">Start</string>
+    <string name="range_middle">Middle</string>
+    <string name="range_end">End</string>
+    <string name="range_help">Drag the handles to set the first and last Home pages.</string>
+    <string name="full_range">Full range</string>
+    <string name="bulk_delete">Delete</string>
+    <string name="bulk_delete_confirm">Delete permanently</string>
+    <string name="bulk_delete_help">This removes the selected local copies and their project files, including selections hidden by filters. Originals stay untouched. Active wallpapers and open system previews are protected. Playlists may need editing.</string>
+    <plurals name="delete_count">
+        <item quantity="one">Delete %1$d wallpaper?</item>
+        <item quantity="other">Delete %1$d wallpapers?</item>
+    </plurals>
 </resources>

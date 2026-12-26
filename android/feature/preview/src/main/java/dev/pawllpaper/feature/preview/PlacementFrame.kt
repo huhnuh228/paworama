@@ -8,6 +8,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.draw.drawWithContent
+import dev.pawllpaper.core.engine.colorFilter
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import dev.pawllpaper.core.model.*
@@ -28,9 +31,19 @@ fun PlacementFrame(sourceAspect: Float, scale: WallpaperScale, placement: Wallpa
                 change?.invoke(current.transform(aspect,width,height,framing,pan.x,pan.y,zoom,center.x,center.y))
             }
         }
-        Box(Modifier.fillMaxSize().then(gestures)) {
+        val paint = remember(placement.saturation, placement.contrast, placement.warmth) {
+            placement.colorFilter()?.let { filter -> android.graphics.Paint().apply { colorFilter = filter } }
+        }
+        Box(Modifier.fillMaxSize().then(gestures).drawWithContent {
+            if (paint == null) drawContent() else {
+                val canvas = drawContext.canvas.nativeCanvas
+                val checkpoint = canvas.saveLayer(0f, 0f, size.width, size.height, paint)
+                drawContent()
+                canvas.restoreToCount(checkpoint)
+            }
+        }) {
             content(Modifier.fillMaxSize().graphicsLayer {
-                scaleX = frame.width/width; scaleY = frame.height/height
+                scaleX = (if (placement.mirror) -frame.width else frame.width)/width; scaleY = frame.height/height
                 translationX = frame.left + (frame.width-width)/2
                 translationY = frame.top + (frame.height-height)/2
             })

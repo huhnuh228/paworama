@@ -6,4 +6,9 @@
 <string name="playback_recovery">The file may be missing, damaged or use a format this device cannot play.</string><string name="retry">Try again</string>
 <string name="preview_options">Playback options</string>
 <string name="preview_buffering">Loading video</string>
+    <string name="use_current_frame">Use current frame for Battery Saver</string>
+    <string name="back_ms">−%1$d ms</string>
+    <string name="forward_ms">+%1$d ms</string>
+    <string name="frame_saved">Battery Saver frame saved</string>
+    <string name="scrubbing">Scrubbing</string>
 </resources>

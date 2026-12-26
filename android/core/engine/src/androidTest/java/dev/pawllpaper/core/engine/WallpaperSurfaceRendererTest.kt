@@ -83,6 +83,75 @@ class WallpaperSurfaceRendererTest {
         }
         error("No rendered buffer")
     }
+    @Test fun wakeUsesTheActualBufferEvenWithStaleHalfSizeDimensions() {
+        for ((file, kind) in listOf(video to WallpaperKind.Video, image to WallpaperKind.Image)) {
+            scenario.onActivity {
+                renderer.setVisible(false)
+                renderer.attach(it.view.holder, 64, 128, LiveWallpaperSpec(file.name, file.name, kind,
+                    file.path, "", WallpaperScale.Fill, placement = WallpaperPlacement(scroll = true)))
+                renderer.setVisible(true)
+            }
+            runBlocking { withTimeout(15_000) { renderer.state.first { it == WallpaperRenderState.Ready } } }
+            val bitmap = pixels()
+            try {
+                assertTrue(Color.red(bitmap.getPixel(110, 20)) > 100)
+                assertTrue(Color.blue(bitmap.getPixel(110, 236)) > 100)
+            } finally { bitmap.recycle() }
+        }
+    }
+
+    @Test fun videoStillUsesTheOriginalFrameInsteadOfTheThumbnail() {
+        val thumbnail = File(directory, "black.png")
+        val black = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
+        black.eraseColor(Color.BLACK)
+        thumbnail.outputStream().use { black.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        black.recycle()
+        val spec = LiveWallpaperSpec("video", "Video", WallpaperKind.Video, video.path, thumbnail.path)
+        scenario.onActivity {
+            renderer.attach(it.view.holder, it.view.width, it.view.height, spec, still = true, stillTime = 500L)
+            renderer.setVisible(true)
+        }
+        runBlocking { withTimeout(15_000) { renderer.state.first { it == WallpaperRenderState.Ready } } }
+        val bitmap = pixels()
+        try {
+            val top = bitmap.getPixel(64, 20)
+            val bottom = bitmap.getPixel(64, 236)
+            assertTrue("Saver should dim red after converting to gray", Color.red(top) in 33..46)
+            assertTrue(Color.red(bottom) in 8..18)
+            assertTrue(kotlin.math.abs(Color.red(top) - Color.blue(top)) <= 2)
+        } finally { bitmap.recycle() }
+        scenario.onActivity {
+            renderer.configurePlayback(once = false, paused = true)
+            renderer.attach(it.view.holder, it.view.width, it.view.height, spec)
+        }
+        runBlocking { withTimeout(15_000) { renderer.state.first { it == WallpaperRenderState.Ready } } }
+        scenario.onActivity { assertEquals(500L, renderer.playbackPosition) }
+        val scale = android.provider.Settings.Global.getFloat(
+            InstrumentationRegistry.getInstrumentation().targetContext.contentResolver,
+            android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f
+        )
+        if (scale >= .5f) {
+            SystemClock.sleep((100 * scale).toLong())
+            val sample = pixels()
+            val color = sample.getPixel(64, 20)
+            sample.recycle()
+            val luma = .213f * Color.red(color) + .715f * Color.green(color) + .072f * Color.blue(color)
+            assertTrue("Brightness should rise with saturation", luma in 41f..56f)
+            assertTrue("Expected partially restored color", Color.red(color) - Color.blue(color) in 1..240)
+        }
+        SystemClock.sleep((700 * scale).toLong() + 100)
+        val restored = pixels()
+        try {
+            assertTrue(Color.red(restored.getPixel(64, 20)) > 180)
+            assertTrue(Color.blue(restored.getPixel(64, 236)) > 180)
+        } finally {
+            restored.recycle()
+        }
+        scenario.onActivity { renderer.configurePlayback(once = false, paused = false) }
+        SystemClock.sleep(180)
+        scenario.onActivity { assertTrue(renderer.playbackPosition > 500L) }
+    }
+
     @Test fun imageAndVideoKeepOrientationAndCorrectFitOrFill() {
         for ((file, kind) in listOf(image to WallpaperKind.Image, video to WallpaperKind.Video)) {
             show(file, kind, WallpaperScale.Fill)
@@ -177,6 +246,36 @@ class WallpaperSurfaceRendererTest {
                 waitSurface()
             }
         }
+    }
+    @Test fun pageOffsetsAndColorChangesReachTheSurface() {
+        val source = Bitmap.createBitmap(128,96,Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(source)
+        canvas.drawColor(Color.WHITE)
+        canvas.drawRect(0f,0f,64f,96f,Paint().apply { color = Color.BLACK })
+        image.outputStream().use { source.compress(Bitmap.CompressFormat.PNG,100,it) }
+        source.recycle()
+        show(image, WallpaperKind.Image, WallpaperScale.Fill, placement = WallpaperPlacement(scroll = true, contrast = .5f))
+        scenario.onActivity { renderer.setPage(0f) }
+        pixels().let { assertTrue(Color.red(it.getPixel(64,128)) in 55..75); it.recycle() }
+        scenario.onActivity { renderer.setPage(1f) }
+        pixels().let { assertTrue(Color.red(it.getPixel(64,128)) in 180..200); it.recycle() }
+        show(video, WallpaperKind.Video, WallpaperScale.Fill, placement = WallpaperPlacement(saturation = 0f))
+        pixels().let {
+            val color = it.getPixel(64,20)
+            assertTrue(Color.red(color) > 20 && kotlin.math.abs(Color.red(color) - Color.blue(color)) <= 3)
+            it.recycle()
+        }
+    }
+
+    @Test fun startupRecoversWithoutVisibilityChange() {
+        val pending = File(directory, "pending.mp4").apply { writeText("not ready") }
+        scenario.onActivity {
+            renderer.attach(it.view.holder, 128, 256, LiveWallpaperSpec("handoff", "Video", WallpaperKind.Video, pending.absolutePath, ""))
+            renderer.setVisible(true)
+        }
+        SystemClock.sleep(500)
+        video.copyTo(pending, overwrite = true)
+        runBlocking { withTimeout(7000) { renderer.state.first { it == WallpaperRenderState.Ready } } }
     }
     @Test fun missingSourceReportsFailureAndCanRecover() {
         scenario.onActivity {

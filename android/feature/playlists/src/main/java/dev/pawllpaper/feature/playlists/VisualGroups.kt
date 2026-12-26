@@ -2,9 +2,10 @@ package dev.pawllpaper.feature.playlists
 
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
-import android.media.MediaMetadataRetriever
-import android.os.Build
+import dev.pawllpaper.core.storage.VisualSamples
+import java.io.DataInputStream
+import java.io.DataOutputStream
+import kotlinx.coroutines.CancellationException
 import com.google.mediapipe.framework.image.BitmapImageBuilder
 import com.google.mediapipe.tasks.core.BaseOptions
 import com.google.mediapipe.tasks.vision.imageembedder.ImageEmbedder
@@ -19,13 +20,10 @@ import kotlin.math.sqrt
 internal fun canSuggestGroup(wallpaper: Wallpaper): Boolean =
     wallpaper.kind in setOf(WallpaperKind.Image, WallpaperKind.Video, WallpaperKind.Gif)
 
-internal const val VisualScanLimit = 200
-
 internal data class VisualScanResult(
     val analyzed: Int,
     val skipped: Int,
-    val groups: List<List<String>>,
-    val closestPair: List<String>,
+    val vectors: List<Pair<String, FloatArray>>,
 )
 
 internal suspend fun suggestVisualGroups(
@@ -41,13 +39,24 @@ internal suspend fun suggestVisualGroups(
     ImageEmbedder.createFromOptions(context, options).use { embedder ->
         wallpapers.forEachIndexed { index, wallpaper ->
             currentCoroutineContext().ensureActive()
-            embedWallpaper(embedder, wallpaper)?.let { vectors.add(wallpaper.id.value to it) }
+            val file = VisualSamples.vector(context, wallpaper.id.value)
+            val cached = if (file.length() == 4096L) runCatching {
+                DataInputStream(file.inputStream().buffered()).use { input -> FloatArray(1024) { input.readFloat() } }
+            }.getOrNull()?.takeIf { it.all(Float::isFinite) } else null
+            val vector = cached ?: try { embedWallpaper(embedder, wallpaper) }
+                catch (cancelled: CancellationException) { throw cancelled }
+                catch (_: Exception) { null }
+            if (vector != null) {
+                vectors.add(wallpaper.id.value to vector)
+                if (cached == null && vector.size == 1024) runCatching {
+                    file.parentFile?.mkdirs()
+                    DataOutputStream(file.outputStream().buffered()).use { output -> vector.forEach(output::writeFloat) }
+                }
+            }
             withContext(Dispatchers.Main.immediate) { onProgress(index + 1) }
         }
     }
-    val groups = groupVisualVectors(vectors)
-    val pair = if (groups.isEmpty()) closestVisualPair(vectors) else emptyList()
-    VisualScanResult(vectors.size, wallpapers.size - vectors.size, groups, pair)
+    VisualScanResult(vectors.size, wallpapers.size - vectors.size, vectors)
 }
 
 private suspend fun embedWallpaper(embedder: ImageEmbedder, wallpaper: Wallpaper): FloatArray? {
@@ -60,55 +69,24 @@ private suspend fun embedWallpaper(embedder: ImageEmbedder, wallpaper: Wallpaper
         }
     }
 
-    val vectors = mutableListOf<FloatArray>()
-    if (wallpaper.kind == WallpaperKind.Video && Build.VERSION.SDK_INT >= 27) {
-        val retriever = MediaMetadataRetriever()
-        try {
-            retriever.setDataSource(wallpaper.filePath)
-            val duration = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
-                ?.toLongOrNull() ?: 0L
-            val width = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)
-                ?.toIntOrNull() ?: 0
-            val height = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)
-                ?.toIntOrNull() ?: 0
-            if (duration > 0 && width > 0 && height > 0) {
-                val factor = 256f / maxOf(width, height)
-                for (fraction in listOf(.15, .5, .85)) {
-                    currentCoroutineContext().ensureActive()
-                    val frame = retriever.getScaledFrameAtTime(
-                        (duration * fraction * 1000).toLong(),
-                        MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
-                        (width * factor).toInt().coerceAtLeast(1),
-                        (height * factor).toInt().coerceAtLeast(1),
-                    )
-                    if (frame != null) {
-                        try { vectors.add(embed(frame)) } finally { frame.recycle() }
-                    }
-                }
-            }
-        } catch (cancelled: kotlinx.coroutines.CancellationException) {
-            throw cancelled
-        } catch (_: RuntimeException) {
-        } finally {
-            retriever.release()
-        }
+    val vectors = VisualSamples.frames(wallpaper, groups = true).map {
+        currentCoroutineContext().ensureActive()
+        val copy = it.bitmap.copy(Bitmap.Config.ARGB_8888, false)
+        try { embed(copy) } finally { copy.recycle() }
     }
-    if (vectors.isEmpty()) {
-        val bitmap = BitmapFactory.decodeFile(wallpaper.thumbnailPath) ?: return null
-        try { vectors.add(embed(bitmap)) } finally { bitmap.recycle() }
-    }
+    if (vectors.isEmpty()) return null
     val mean = FloatArray(vectors.first().size) { index -> vectors.sumOf { it[index].toDouble() }.toFloat() }
     val norm = sqrt(mean.sumOf { it.toDouble() * it })
     if (!norm.isFinite() || norm <= 0.0) return null
     return FloatArray(mean.size) { (mean[it] / norm).toFloat() }
 }
 
-internal fun groupVisualVectors(vectors: List<Pair<String, FloatArray>>): List<List<String>> {
+internal fun groupVisualVectors(vectors: List<Pair<String, FloatArray>>, threshold: Double = .65): List<List<String>> {
     val groups = mutableListOf<MutableList<Pair<String, FloatArray>>>()
     for (entry in vectors) {
         val match = groups.firstOrNull { group ->
             group.all { (_, other) ->
-                similarity(entry.second, other) >= .65
+                similarity(entry.second, other) >= threshold
             }
         }
         if (match == null) groups.add(mutableListOf(entry)) else match.add(entry)
@@ -119,19 +97,3 @@ internal fun groupVisualVectors(vectors: List<Pair<String, FloatArray>>): List<L
 
 private fun similarity(first: FloatArray, second: FloatArray): Double =
     first.indices.sumOf { index -> (first[index] * second[index]).toDouble() }
-
-private fun closestVisualPair(vectors: List<Pair<String, FloatArray>>): List<String> {
-    var bestScore = Double.NEGATIVE_INFINITY
-    var bestPair = emptyList<String>()
-    for ((index, first) in vectors.withIndex()) {
-        for (next in index + 1 until vectors.size) {
-            val second = vectors[next]
-            val score = similarity(first.second, second.second)
-            if (score > bestScore) {
-                bestScore = score
-                bestPair = listOf(first.first, second.first)
-            }
-        }
-    }
-    return bestPair
-}

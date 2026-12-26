@@ -33,6 +33,14 @@ class ProjectImportTest {
         val bitmap = Bitmap.createBitmap(32, 48, Bitmap.Config.ARGB_8888).apply { eraseColor(android.graphics.Color.MAGENTA) }
         return ByteArrayOutputStream().use { out -> try { bitmap.compress(Bitmap.CompressFormat.PNG, 100, out); out.toByteArray() } finally { bitmap.recycle() } }
     }
+    @Test fun mediaAndDuplicateResolveTheSameTransferTarget() = runBlocking {
+        val uri = Uri.fromFile(File(root, "image.png").apply { writeBytes(png()) })
+        val ids = mutableListOf<String>()
+        assertEquals(ImportResult.Added, repository.importMedia(uri) { ids.add(it) })
+        assertEquals(ImportResult.Duplicate, repository.importMedia(uri) { ids.add(it) })
+        assertEquals(List(2) { repository.wallpapers.first().single().id.value }, ids)
+    }
+
     @Test fun wholeSceneProjectIsPreservedDeduplicatedAndNeverTreatedAsPlayableVideo() = runBlocking {
         val records = listOf("project.json" to """{"title":"Complete scene","type":"scene","file":"scene.pkg","preview":"preview.png"}""".toByteArray(),
             "scene.pkg" to byteArrayOf(1,2,3), "preview.png" to png(), "assets/fonts/example.bin" to byteArrayOf(4,5,6))

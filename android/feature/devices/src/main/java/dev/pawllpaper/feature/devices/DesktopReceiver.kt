@@ -9,10 +9,10 @@ import java.security.MessageDigest
 import java.util.UUID
 import org.json.*
 
-data class ReceivedPackage(val id: String, val title: String, val name: String, val bytes: Long, val sha256: String, val imported: Boolean = false)
+data class ReceivedPackage(val id: String, val title: String, val name: String, val bytes: Long, val sha256: String, val imported: Boolean = false, val projectId: String? = null)
 internal class DesktopReceiver(context: Context, private val repository: WallpaperRepository,
-    private val progress: (String, Long, Long) -> Unit, private val complete: (ReceivedPackage) -> Unit) : DesktopTransferSink {
-    private val root = File(context.filesDir, "desktop-inbox").apply { mkdirs() }
+    private val progress: (String, Long, Long) -> Unit, private val complete: (ReceivedPackage) -> Unit, private val remoteCancelled: () -> Unit = {}) : DesktopTransferSink {
+    private val root = RetainedPackages(context).root
     private var output: FileOutputStream? = null
     private var stage: File? = null
     private var total = 0L
@@ -20,10 +20,6 @@ internal class DesktopReceiver(context: Context, private val repository: Wallpap
     private var title = ""
     private var name = ""
     private var lastProgress = 0L
-    fun source(id: String): File {
-        UUID.fromString(id)
-        return File(root, "$id.package")
-    }
     init { root.listFiles()?.filter { it.extension == "part" }?.forEach { it.delete() } }
     override fun start(file: String, title: String, size: Long) {
         cancel()
@@ -48,12 +44,18 @@ internal class DesktopReceiver(context: Context, private val repository: Wallpap
             destination.inputStream().use { input -> val buffer = ByteArray(65536); while (true) { val count = input.read(buffer); if (count < 0) break; digest.update(buffer, 0, count) } }
             val hash = digest.digest().joinToString("") { "%02x".format(it) }
             val isZip = destination.inputStream().use { it.read() == 0x50 && it.read() == 0x4b }
-            val imported = if (isZip) repository.importProject(Uri.fromFile(destination)) in setOf(ImportResult.Added, ImportResult.Duplicate) else false
-            val item = ReceivedPackage(id, title, name, total, hash, imported)
-            val metadata = JSONObject().put("title", title).put("name", name).put("bytes", total).put("sha256", hash).put("imported", imported)
+            var projectId: String? = null
+            val imported = if (isZip) repository.importProjectWithId(Uri.fromFile(destination)) { projectId = it } in setOf(ImportResult.Added, ImportResult.Duplicate) else false
+            val item = ReceivedPackage(id, title, name, total, hash, imported, projectId)
+            val metadata = JSONObject().put("title", title).put("name", name).put("bytes", total).put("sha256", hash).put("imported", imported).put("projectId", projectId)
             val temporary = File(root, "$id.json.part"); temporary.writeText(metadata.toString()); check(temporary.renameTo(File(root, "$id.json")))
             complete(item)
         }
     }
+    override fun cancelFromDesktop() {
+        cancel()
+        remoteCancelled()
+    }
+
     override fun cancel() { try { output?.close() } finally { output = null; stage?.delete(); stage = null } }
 }

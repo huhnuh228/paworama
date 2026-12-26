@@ -4,6 +4,41 @@ import org.junit.Test
 import org.junit.Assert.*
 
 class WallpaperPlacementTest {
+    @Test fun fillCoversEachLockScreenSizeAtBothScrollLimits() {
+        val placement = WallpaperPlacement(scroll = true, travel = .65f)
+        for ((w, h) in listOf(540f to 1212f, 1080f to 2424f, 2424f to 1080f, 1080f to 2424f)) {
+            for (aspect in listOf(2560f / 1546, 4772f / 2880)) {
+                for (offset in listOf(0f, .5f, 1f)) {
+                    val frame = placement.atPage(offset, aspect, w / h, WallpaperScale.Fill)
+                        .frame(aspect, 1f, w, h, WallpaperScale.Fill)
+                    assertTrue(frame.left <= .001f && frame.top <= .001f)
+                    assertTrue(frame.left + frame.width >= w - .001f && frame.top + frame.height >= h - .001f)
+                }
+            }
+        }
+    }
+
+    @Test fun partialTravelStaysInsideTheCrop() {
+        for (center in listOf(0f, .5f, 1f)) {
+            val p = WallpaperPlacement(horizontal = center, scroll = true, travel = .4f)
+            fun x(page: Float) = p.atPage(page, 2f, .5f, WallpaperScale.Fill).horizontal
+            assertEquals(.4f, x(1f) - x(0f), .0001f)
+            assertEquals(center.coerceIn(.2f, .8f), x(.5f), .0001f)
+        }
+    }
+
+    @Test fun launcherProgressTracksTheFullUsableRange() {
+        val p = WallpaperPlacement(horizontal = .3f, scroll = true)
+        for (page in 0..4) {
+            val adjusted = p.atPage(page / 4f, 2f, .5f, WallpaperScale.Fill)
+            assertEquals(-75f * page, adjusted.frame(200f,100f,100f,200f,WallpaperScale.Fill).left, .001f)
+        }
+        assertEquals(p, p.atPage(null, 2f, .5f, WallpaperScale.Fill))
+        assertEquals(p, p.atPage(.8f, .5f, .5f, WallpaperScale.Fill))
+        assertEquals(p, p.atPage(.8f, 2f, .5f, WallpaperScale.Fit))
+        assertFalse(AppearancePreferences().smarty)
+    }
+
     @Test fun fillFitAndPanPreserveAspectAtDifferentDisplaySizes() {
         val fill = WallpaperPlacement().frame(200f,100f,100f,200f,WallpaperScale.Fill)
         assertEquals(WallpaperFrame(-150f,0f,400f,200f),fill)

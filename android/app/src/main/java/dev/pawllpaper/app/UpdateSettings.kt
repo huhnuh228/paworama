@@ -15,6 +15,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -23,61 +24,59 @@ import androidx.core.content.FileProvider
 import dev.pawllpaper.ui.designsystem.SectionCard
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
-import java.io.File
 
 class UpdateFileProvider : FileProvider()
 
 @Composable
-internal fun UpdateSettings() {
+internal fun UpdateSettings(download: UpdateDownload) {
     val context = LocalContext.current
     val repository = BuildConfig.UPDATE_REPOSITORY
     val updater = remember(context) { GitHubUpdates(context.applicationContext, repository) }
     val scope = rememberCoroutineScope()
-    var update by remember { mutableStateOf<GitHubUpdate?>(null) }
-    var downloaded by remember { mutableStateOf<File?>(null) }
+    val update = download.available
+    var unavailable by remember(download.file) { mutableStateOf(false) }
     var message by remember { mutableIntStateOf(0) }
     var busy by remember { mutableStateOf(false) }
-    var progress by remember { mutableStateOf<Float?>(null) }
+    val progress = download.progress
     SectionCard(stringResource(R.string.updates_title)) {
         Text(stringResource(R.string.updates_installed, BuildConfig.VERSION_NAME))
+        dev.pawllpaper.ui.designsystem.ExpandableSection(stringResource(R.string.changes_title)) {
+            Text(stringResource(R.string.changes_body))
+        }
         if (repository.isEmpty()) {
             Text(stringResource(R.string.updates_unconfigured), color = MaterialTheme.colorScheme.onSurfaceVariant)
         } else {
-            if (busy) {
+            if (busy || progress != null) {
                 val downloadProgress = progress
                 if (downloadProgress == null) LinearProgressIndicator(Modifier.fillMaxWidth())
                 else LinearProgressIndicator(progress = { downloadProgress }, modifier = Modifier.fillMaxWidth())
             }
+            if (download.message != 0) Text(stringResource(download.message), color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (message != 0) Text(stringResource(message), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (message == R.string.updates_rate_limited || message == R.string.updates_check_failed) {
+                val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
+                TextButton(onClick = {
+                    try {
+                        uriHandler.openUri("https://github.com/$repository/releases/latest")
+                    } catch (_: IllegalArgumentException) {
+                        message = R.string.updates_browser_failed
+                    }
+                }) { Text(stringResource(R.string.updates_open_release)) }
+            }
             update?.let { available ->
                 Text(stringResource(R.string.updates_available, available.version))
-                val apk = downloaded
+                val apk = download.file?.takeUnless { unavailable }
                 if (apk == null) {
-                    Button(enabled = !busy, onClick = {
-                        busy = true
+                    Button(enabled = !busy && progress == null, onClick = {
                         message = 0
-                        progress = 0f
-                        scope.launch {
-                            try {
-                                downloaded = updater.download(available) { progress = it }
-                            } catch (cancelled: CancellationException) {
-                                throw cancelled
-                            } catch (_: IncompatibleUpdate) {
-                                message = R.string.updates_incompatible
-                            } catch (_: Exception) {
-                                message = R.string.updates_download_failed
-                            } finally {
-                                busy = false
-                                progress = null
-                            }
-                        }
+                        download.start(updater, available)
                     }) { Text(stringResource(R.string.updates_download)) }
                 } else {
                     Button(onClick = {
                         message = 0
                         try {
                             if (!apk.isFile) {
-                                downloaded = null
+                                unavailable = true
                                 message = R.string.updates_download_failed
                             } else if (!context.packageManager.canRequestPackageInstalls()) {
                                 context.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
@@ -105,8 +104,9 @@ internal fun UpdateSettings() {
                             when (val result = updater.check()) {
                                 UpdateCheck.Current -> message = R.string.updates_current
                                 UpdateCheck.NoRelease -> message = R.string.updates_no_release
+                                UpdateCheck.RateLimited -> message = R.string.updates_rate_limited
                                 UpdateCheck.MissingApk -> message = R.string.updates_missing_apk
-                                is UpdateCheck.Available -> update = result.update
+                                is UpdateCheck.Available -> download.available = result.update
                             }
                         } catch (cancelled: CancellationException) {
                             throw cancelled

@@ -9,7 +9,13 @@ import java.io.IOException
 
 data class VideoMetadata(val durationMs: Long, val width: Int, val height: Int, val frameRate: Float?, val bitrate: Long?, val hasAudio: Boolean, val codec: String?)
 
+private data class MetadataKey(val path: String, val size: Long, val modified: Long)
+private val metadataCache = android.util.LruCache<MetadataKey, VideoMetadata>(32)
+
 suspend fun readVideoMetadata(path: String): VideoMetadata? = withContext(Dispatchers.IO) {
+    val file = java.io.File(path)
+    val cacheKey = MetadataKey(path, file.length(), file.lastModified())
+    metadataCache.get(cacheKey)?.let { return@withContext it }
     val retriever = MediaMetadataRetriever()
     val extractor = MediaExtractor()
     try {
@@ -38,7 +44,7 @@ suspend fun readVideoMetadata(path: String): VideoMetadata? = withContext(Dispat
             if (rotation == 90L || rotation == 270L) rawWidth else rawHeight,
             frameRate ?: retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_CAPTURE_FRAMERATE)?.toFloatOrNull(),
             number(MediaMetadataRetriever.METADATA_KEY_BITRATE).takeIf { it > 0 },
-            retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO) == "yes", codec)
+            retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO) == "yes", codec).also { metadataCache.put(cacheKey, it) }
     } catch (_: IOException) { null }
     catch (_: RuntimeException) { null }
     finally { extractor.release(); retriever.release() }

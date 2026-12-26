@@ -3,19 +3,31 @@
     <uses-permission android:name="android.permission.SET_WALLPAPER" />
     <queries><intent><action android:name="android.service.wallpaper.WallpaperService" /></intent></queries>
     <application>
-        <service android:name=".PawllpaperServiceA" android:label="@string/wallpaper_name" android:permission="android.permission.BIND_WALLPAPER" android:exported="true">
+        <service android:directBootAware="true" android:name=".PawllpaperServiceA" android:label="@string/wallpaper_name" android:permission="android.permission.BIND_WALLPAPER" android:exported="true">
             <intent-filter><action android:name="android.service.wallpaper.WallpaperService" /></intent-filter>
             <meta-data android:name="android.service.wallpaper" android:resource="@xml/live_wallpaper" />
         </service>
-        <service android:name=".PawllpaperServiceB" android:label="@string/wallpaper_name" android:permission="android.permission.BIND_WALLPAPER" android:exported="true">
+        <service android:directBootAware="true" android:name=".PawllpaperServiceB" android:label="@string/wallpaper_name" android:permission="android.permission.BIND_WALLPAPER" android:exported="true">
             <intent-filter><action android:name="android.service.wallpaper.WallpaperService" /></intent-filter>
             <meta-data android:name="android.service.wallpaper" android:resource="@xml/live_wallpaper" />
         </service>
-        <service android:name=".PawllpaperServiceC" android:label="@string/wallpaper_name" android:permission="android.permission.BIND_WALLPAPER" android:exported="true">
+        <service android:directBootAware="true" android:name=".PawllpaperServiceC" android:label="@string/wallpaper_name" android:permission="android.permission.BIND_WALLPAPER" android:exported="true">
             <intent-filter><action android:name="android.service.wallpaper.WallpaperService" /></intent-filter>
             <meta-data android:name="android.service.wallpaper" android:resource="@xml/live_wallpaper" />
         </service>
         <service android:name=".NextWallpaperTile" android:label="@string/next_wallpaper_tile" android:icon="@drawable/ic_next_wallpaper"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE" android:exported="true">
+            <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE" /></intent-filter>
+        </service>
+        <service android:name=".PreviousWallpaperTile" android:label="@string/previous_tile" android:icon="@drawable/ic_previous"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE" android:exported="true">
+            <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE" /></intent-filter>
+        </service>
+        <service android:name=".PauseWallpaperTile" android:label="@string/pause_tile" android:icon="@drawable/ic_pause"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE" android:exported="true">
+            <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE" /></intent-filter>
+        </service>
+        <service android:name=".ShuffleWallpaperTile" android:label="@string/shuffle_tile" android:icon="@drawable/ic_shuffle"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE" android:exported="true">
             <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE" /></intent-filter>
         </service>

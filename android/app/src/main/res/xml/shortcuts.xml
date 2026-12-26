@@ -8,4 +8,7 @@
     <shortcut android:shortcutId="last_wallpaper" android:enabled="true" android:icon="@drawable/ic_library" android:shortcutShortLabel="@string/shortcut_last">
         <intent android:action="dev.pawllpaper.action.LAST" android:targetPackage="dev.pawllpaper.app" android:targetClass="dev.pawllpaper.app.MainActivity" />
     </shortcut>
+    <shortcut android:shortcutId="import_wallpapers" android:enabled="true" android:icon="@drawable/ic_import" android:shortcutShortLabel="@string/shortcut_import">
+        <intent android:action="dev.pawllpaper.action.IMPORT" android:targetPackage="dev.pawllpaper.app" android:targetClass="dev.pawllpaper.app.MainActivity" />
+    </shortcut>
 </shortcuts>

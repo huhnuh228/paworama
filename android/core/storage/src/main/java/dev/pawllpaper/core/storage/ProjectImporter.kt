@@ -20,7 +20,7 @@ internal class ProjectImporter(private val context: Context, private val databas
     private var lastProgress = 0L
     private val paths = HashSet<String>()
     private val maximumBytes = 4L * 1024 * 1024 * 1024
-    suspend fun import(uri: Uri, folder: Boolean, progress: (ProjectImportProgress) -> Unit): ImportResult = withContext(Dispatchers.IO) {
+    suspend fun import(uri: Uri, folder: Boolean, progress: (ProjectImportProgress) -> Unit, resolved: (String) -> Unit): ImportResult = withContext(Dispatchers.IO) {
         root.mkdirs()
         root.listFiles()?.filter { it.name.startsWith(".project-") }?.forEach { it.deleteRecursively() }
         val stage = File(root, ".project-${UUID.randomUUID()}")
@@ -83,7 +83,10 @@ internal class ProjectImporter(private val context: Context, private val databas
                 }
             }
             val id = "project-" + digest.digest().joinToString("") { "%02x".format(it) }
-            if (database.wallpapers().find(id) != null) return@withContext ImportResult.Duplicate
+            if (database.wallpapers().find(id) != null) {
+                resolved(id)
+                return@withContext ImportResult.Duplicate
+            }
             var thumbnailRelative = ""
             val previewName = metadata.optString("preview").replace('\\', '/')
             val preview = previewName.takeIf { it.isNotBlank() }?.let { safeFile(project, it) }?.takeIf { it.isFile }
@@ -113,6 +116,7 @@ internal class ProjectImporter(private val context: Context, private val databas
                 }
             } finally { payload.deleteRecursively() }
             progress(ProjectImportProgress(files, bytes))
+            resolved(id)
             ImportResult.Added
         } catch (cancelled: CancellationException) { throw cancelled }
         catch (_: Exception) { ImportResult.Failed }

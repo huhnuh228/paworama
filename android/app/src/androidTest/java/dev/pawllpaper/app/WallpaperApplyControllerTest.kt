@@ -76,6 +76,25 @@ class WallpaperApplyControllerTest {
         } finally { controller.finish(component) }
         store.stage(2, spec("single")); assertNull(store.rotation(2))
     }
+    @Test fun shuffleTileNeverRepeatsOrChangesOtherSlots() = runBlocking {
+        val store = WallpaperSelectionStore(context, preferencesName)
+        val items = List(6) { LiveWallpaperSpec("$it", "Photo $it", WallpaperKind.Image, file.path, "") }
+        val rotation = WallpaperRotation(items, 60_000, 1000)
+        repeat(3) { store.stageRotation(it, rotation) }
+        val controller = WallpaperApplyController(context, store) {
+            setOf(ComponentName(context, PawllpaperServiceA::class.java), ComponentName(context, PawllpaperServiceB::class.java))
+        }
+        repeat(12) {
+            val previous = store.offset(0)
+            assertTrue(controller.shuffleOnce(0))
+            assertNotEquals(previous, store.offset(0))
+        }
+        assertEquals(0, store.offset(1))
+        assertEquals(0, store.offset(2))
+        assertEquals(rotation, store.rotation(0))
+        assertFalse(controller.shuffleOnce(2))
+    }
+
     @Test fun adjustsActiveRotationWithoutResettingItsProgress() = runBlocking {
         val store = WallpaperSelectionStore(context, preferencesName)
         val first = LiveWallpaperSpec("first", "First", WallpaperKind.Image, file.path, "")

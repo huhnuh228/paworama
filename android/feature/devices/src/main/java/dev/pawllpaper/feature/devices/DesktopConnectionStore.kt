@@ -9,6 +9,10 @@ import javax.crypto.*
 import javax.crypto.spec.GCMParameterSpec
 import org.json.JSONObject
 
+data class RememberedDesktop(val host: String, val port: Int) {
+    val endpoint: String get() = "$host:$port"
+}
+
 internal class DesktopConnectionStore(context: Context) {
     private val preferences = context.getSharedPreferences("desktop-pairings", Context.MODE_PRIVATE)
     val uuid: String = preferences.getString("uuid", null) ?: UUID.randomUUID().toString().also { preferences.edit().putString("uuid", it).apply() }
@@ -32,5 +36,14 @@ internal class DesktopConnectionStore(context: Context) {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, key()); updateAAD(endpoint.toByteArray()) }
         preferences.edit().putString(endpoint, Base64.encodeToString(cipher.iv + cipher.doFinal(json), Base64.NO_WRAP)).apply()
     }
+    fun remembered(): List<RememberedDesktop> = preferences.all.keys.asSequence()
+        .filter { it != "uuid" }
+        .mapNotNull { endpoint ->
+            val port = endpoint.substringAfterLast(':').toIntOrNull()?.takeIf { it in 1..65535 }
+                ?: return@mapNotNull null
+            val host = endpoint.substringBeforeLast(':')
+            if (host.isBlank() || read(endpoint) == null) null else RememberedDesktop(host, port)
+        }.sortedWith(compareBy(RememberedDesktop::host, RememberedDesktop::port)).toList()
+
     fun forget(endpoint: String) { preferences.edit().remove(endpoint).apply() }
 }

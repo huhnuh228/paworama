@@ -10,6 +10,8 @@ import androidx.core.content.ContextCompat
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.testTag
@@ -25,9 +27,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -42,9 +41,11 @@ import dev.pawllpaper.ui.designsystem.BrandMark
 private enum class DesktopAction { Discover, Connect, PairAgain }
 
 @Composable
-fun DevicesScreen(title: String, viewModel: DevicesViewModel, onLibrary: () -> Unit) {
+fun DevicesScreen(title: String, viewModel: DevicesViewModel, onLibrary: (String?) -> Unit) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val connection by viewModel.connection.collectAsStateWithLifecycle()
+    val remembered by viewModel.remembered.collectAsStateWithLifecycle()
+    var forget by remember { mutableStateOf<RememberedDesktop?>(null) }
     val peers by viewModel.peers.collectAsStateWithLifecycle()
     val lastReceived by viewModel.lastReceived.collectAsStateWithLifecycle()
     val discovering by viewModel.discovering.collectAsStateWithLifecycle()
@@ -56,21 +57,22 @@ fun DevicesScreen(title: String, viewModel: DevicesViewModel, onLibrary: () -> U
     var manual by rememberSaveable { mutableStateOf(false) }
     var searched by rememberSaveable { mutableStateOf(false) }
     var showPin by remember { mutableStateOf(false) }
+    LaunchedEffect(connection.error) {
+        if (connection.error?.startsWith("Desktop identity changed") == true) {
+            manual = true
+            pin = ""
+        }
+    }
     var exportingId by rememberSaveable { mutableStateOf<String?>(null) }
     val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
         if (uri != null) exportingId?.let { viewModel.export(it, uri) }
         exportingId = null
     }
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
-    DisposableEffect(lifecycle, viewModel) {
-        val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_STOP) viewModel.disconnect() }
-        lifecycle.addObserver(observer)
-        onDispose { lifecycle.removeObserver(observer); viewModel.disconnect() }
-    }
     val context = LocalContext.current
+    var pendingDesktop by remember { mutableStateOf<RememberedDesktop?>(null) }
     var pendingAction by rememberSaveable { mutableStateOf<DesktopAction?>(null) }
     var networkPermissionDenied by rememberSaveable { mutableStateOf(false) }
-    fun runDesktopAction(action: DesktopAction) {
+    fun runDesktopAction(action: DesktopAction, desktop: RememberedDesktop? = null) {
         networkPermissionDenied = false
         when (action) {
             DesktopAction.Discover -> {
@@ -78,7 +80,12 @@ fun DevicesScreen(title: String, viewModel: DevicesViewModel, onLibrary: () -> U
                 viewModel.discover()
             }
             DesktopAction.Connect, DesktopAction.PairAgain -> {
-                viewModel.connect(host, port.toIntOrNull() ?: return, pin, action == DesktopAction.PairAgain)
+                if (desktop != null) {
+                    host = desktop.host
+                    port = desktop.port.toString()
+                    pin = ""
+                    viewModel.connect(desktop.host, desktop.port, "")
+                } else viewModel.connect(host, port.toIntOrNull() ?: return, pin, action == DesktopAction.PairAgain)
             }
         }
     }
@@ -86,18 +93,21 @@ fun DevicesScreen(title: String, viewModel: DevicesViewModel, onLibrary: () -> U
     val requestNetwork = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
         val action = pendingAction
         pendingAction = null
-        if (allowed && action != null) runDesktopAction(action)
+        val desktop = pendingDesktop
+        pendingDesktop = null
+        if (allowed && action != null) runDesktopAction(action, desktop)
         networkPermissionDenied = !allowed
     }
 
-    fun desktopAction(action: DesktopAction) {
+    fun desktopAction(action: DesktopAction, desktop: RememberedDesktop? = null) {
         if (Build.VERSION.SDK_INT >= 37 &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_LOCAL_NETWORK) != PackageManager.PERMISSION_GRANTED
         ) {
+            pendingDesktop = desktop
             pendingAction = action
             requestNetwork.launch(Manifest.permission.ACCESS_LOCAL_NETWORK)
         } else {
-            runDesktopAction(action)
+            runDesktopAction(action, desktop)
         }
     }
     val archive = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let { uri -> viewModel.import(uri, false) } }
@@ -107,21 +117,37 @@ fun DevicesScreen(title: String, viewModel: DevicesViewModel, onLibrary: () -> U
         export.launch(item.name.ifBlank { "wallpaper.mpkg" })
     }
 
+    forget?.let { desktop ->
+        AlertDialog(
+            onDismissRequest = { forget = null },
+            title = { Text(stringResource(R.string.devices_forget)) },
+            text = { Text(stringResource(R.string.devices_forget_body, desktop.endpoint)) },
+            dismissButton = { TextButton(onClick = { forget = null }) { Text(stringResource(android.R.string.cancel)) } },
+            confirmButton = {
+                TextButton(onClick = { viewModel.forget(desktop); forget = null }) {
+                    Text(stringResource(R.string.devices_forget))
+                }
+            },
+        )
+    }
+
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
     Column(Modifier.widthIn(max = 720.dp).fillMaxSize()) {
-        TabRow(selectedTabIndex = section) {
-            listOf(R.string.devices_tab_connect, R.string.devices_tab_import)
-                .forEachIndexed { index, label ->
-                    Tab(
-                        selected = section == index,
-                        onClick = { selectedTab = index },
-                        text = { Text(stringResource(label)) },
-                        icon = {
-                            val symbol = if (index == 0) DesignResources.drawable.ic_connect_desktop else DesignResources.drawable.ic_import
-                            Icon(painterResource(symbol), contentDescription = null)
-                        },
-                    )
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            listOf(R.string.devices_tab_connect, R.string.devices_tab_import).forEachIndexed { index, label ->
+                val selected = section == index
+                val colors = MaterialTheme.colorScheme
+                val tone by androidx.compose.animation.animateColorAsState(
+                    if (!selected) colors.surfaceContainerHigh else if (index == 0) colors.primaryContainer else colors.secondaryContainer,
+                    label = "Device action")
+                Surface(selected = selected, onClick = { selectedTab = index }, modifier = Modifier.weight(1f),
+                    shape = MaterialTheme.shapes.large, color = tone) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Icon(painterResource(if (index == 0) DesignResources.drawable.ic_connect_desktop else DesignResources.drawable.ic_import), null)
+                        Text(stringResource(label), style = MaterialTheme.typography.titleMedium)
+                    }
                 }
+            }
         }
         key(section) {
     LazyColumn(Modifier.weight(1f).fillMaxWidth().destinationEnter(section).testTag("devices-list"),
@@ -133,18 +159,23 @@ fun DevicesScreen(title: String, viewModel: DevicesViewModel, onLibrary: () -> U
                     Text(stringResource(R.string.connected_to, connection.host), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
                     Text(stringResource(R.string.keep_open), style = MaterialTheme.typography.bodySmall)
                     if (connection.total > 0) {
-                        Text(connection.transferTitle)
                         val progress by animateFloatAsState(
                             targetValue = (connection.received.toFloat() / connection.total).coerceIn(0f, 1f),
                             animationSpec = tween(150), label = "transfer progress",
                         )
-                        LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
-                        Text(stringResource(R.string.receive_progress, Formatter.formatFileSize(context, connection.received), Formatter.formatFileSize(context, connection.total)))
+                        Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = MaterialTheme.shapes.medium) {
+                            Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(connection.transferTitle, style = MaterialTheme.typography.titleSmall)
+                                LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
+                                Text(stringResource(R.string.receive_progress, Formatter.formatFileSize(context, connection.received),
+                                    Formatter.formatFileSize(context, connection.total)), style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
                     }
                     OutlinedButton(onClick = viewModel::disconnect, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.disconnect)) }
                 } else {
                     Button(onClick = { desktopAction(DesktopAction.Discover) }, enabled = !discovering && !connection.connecting, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(stringResource(if (discovering) R.string.searching else R.string.find_desktop)) }
-                    if (discovering) LinearProgressIndicator(Modifier.fillMaxWidth())
+                    if (discovering) dev.pawllpaper.ui.designsystem.PawLoading(Modifier.fillMaxWidth(), compact = true)
                     if (searched && !discovering && peers.isEmpty()) Text(stringResource(R.string.devices_no_results), style = MaterialTheme.typography.bodyMedium)
                     peers.forEach { peer ->
                         TextButton(onClick = { host = peer.host; port = peer.port.toString(); manual = true }, modifier = Modifier.fillMaxWidth()) { Text("${peer.name} · ${peer.host}:${peer.port}") }
@@ -176,34 +207,77 @@ fun DevicesScreen(title: String, viewModel: DevicesViewModel, onLibrary: () -> U
                 }
                 connection.error?.let { error ->
                     Text(error, color = MaterialTheme.colorScheme.error, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-                    if (error.startsWith("Desktop identity changed")) TextButton(onClick = { desktopAction(DesktopAction.PairAgain) }) { Text(stringResource(R.string.pair_again)) }
+                    if (error.startsWith("Desktop identity changed")) TextButton(enabled = pin.length == 4, onClick = { desktopAction(DesktopAction.PairAgain) }) { Text(stringResource(R.string.pair_again)) }
+                }
+            }
+        }
+        if (section == 0 && remembered.isNotEmpty()) item {
+            SectionCard(stringResource(R.string.devices_remembered)) {
+                val canConnect = !connection.connecting && !connection.connected
+                val reconnectLabel = stringResource(R.string.devices_reconnect)
+                for (desktop in remembered) {
+                    ListItem(
+                        modifier = Modifier.clickable(enabled = canConnect, onClickLabel = reconnectLabel, role = Role.Button) {
+                            desktopAction(DesktopAction.Connect, desktop)
+                        },
+                        leadingContent = { Icon(painterResource(DesignResources.drawable.ic_connect_desktop), null) },
+                        supportingContent = { Text(stringResource(R.string.devices_remembered_subtitle)) },
+                        trailingContent = {
+                            IconButton(enabled = !connection.connecting && !connection.connected, onClick = { forget = desktop }) {
+                                Icon(painterResource(R.drawable.ic_link_off),
+                                    stringResource(R.string.devices_forget_named, desktop.endpoint))
+                            }
+                        },
+                    ) { Text(desktop.endpoint) }
                 }
             }
         }
         if (section == 1) item {
         SectionCard(stringResource(R.string.receive_project)) {
                 Text(stringResource(R.string.receive_help), style = MaterialTheme.typography.bodyMedium)
-                Button(onClick = { archive.launch(arrayOf("application/zip", "application/x-zip-compressed")) }, enabled = !state.busy && !connection.connected && !connection.connecting, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.import_zip)) }
-                OutlinedButton(onClick = { folder.launch(null) }, enabled = !state.busy && !connection.connected && !connection.connecting, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.import_folder)) }
-                if (state.busy) {
-                    LinearProgressIndicator(Modifier.fillMaxWidth())
-                    Text(stringResource(R.string.import_progress, state.progress.files, Formatter.formatFileSize(context, state.progress.bytes)))
-                    TextButton(onClick = viewModel::cancel) { Text(stringResource(R.string.cancel)) }
+                val canImport = !state.busy && !connection.connected && !connection.connecting
+                Button(onClick = { archive.launch(arrayOf("application/zip", "application/x-zip-compressed")) },
+                    enabled = canImport, modifier = Modifier.fillMaxWidth()) {
+                    Icon(painterResource(DesignResources.drawable.ic_import), null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(stringResource(R.string.import_zip))
+                }
+                OutlinedButton(onClick = { folder.launch(null) }, enabled = canImport, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.import_folder))
+                }
+                if (state.busy) Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = MaterialTheme.shapes.medium) {
+                    Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(stringResource(R.string.import_progress, state.progress.files,
+                            Formatter.formatFileSize(context, state.progress.bytes)), style = MaterialTheme.typography.bodyMedium)
+                        dev.pawllpaper.ui.designsystem.PawLoading(Modifier.fillMaxWidth(), compact = true)
+                        TextButton(onClick = viewModel::cancel) { Text(stringResource(R.string.cancel)) }
+                    }
                 }
                 if (state.result != null || state.cancelled) {
                     Text(stringResource(when (state.result) { ImportResult.Added -> R.string.import_added; ImportResult.Duplicate -> R.string.import_duplicate
                         ImportResult.Unsupported -> R.string.import_unsupported; ImportResult.Failed -> R.string.import_failed; null -> R.string.import_cancelled }),
                         color = if (state.result == ImportResult.Failed || state.result == ImportResult.Unsupported) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
-                    if (state.result == ImportResult.Added || state.result == ImportResult.Duplicate) TextButton(onClick = onLibrary) { Text(stringResource(R.string.open_library)) }
+                    if (state.result == ImportResult.Added || state.result == ImportResult.Duplicate) TextButton(onClick = { onLibrary(state.wallpaperId) }) {
+                        Text(stringResource(if (state.wallpaperId == null) R.string.open_library else R.string.open_wallpaper))
+                    }
                 }
             }
         }
         if (section == 0) lastReceived?.let { receipt ->
             item {
-                SectionCard(receipt.title) {
+                SectionCard(stringResource(R.string.devices_receipt)) {
+                    Text(receipt.title, style = MaterialTheme.typography.titleMedium)
+                    Text(stringResource(R.string.devices_receipt_file_size, Formatter.formatShortFileSize(context, receipt.bytes)),
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(stringResource(if (receipt.imported) R.string.package_imported else R.string.package_pending))
-                    if (receipt.imported) TextButton(onClick = onLibrary) { Text(stringResource(R.string.open_library)) }
-                    TextButton(onClick = { savePackage(receipt) }) { Text(stringResource(R.string.save_package)) }
+                    if (receipt.imported) FilledTonalButton(onClick = { onLibrary(receipt.projectId) }) {
+                        Text(stringResource(if (receipt.projectId == null) R.string.open_library else R.string.open_wallpaper))
+                    }
+                    OutlinedButton(onClick = { savePackage(receipt) }) {
+                        Icon(painterResource(DesignResources.drawable.ic_export), null, Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(stringResource(R.string.save_package))
+                    }
                 }
             }
         }

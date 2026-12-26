@@ -630,6 +630,35 @@ def pack_mobile_project(project: Project, destination: Path) -> Path:
     return destination
 
 
+class PairingCode:
+    def __init__(self, value: str, now: float):
+        self.value = value
+        self.expires = now + 300
+        self.used = False
+        self.failures: dict[str, list[float]] = {}
+
+    def approve(self, address: str, supplied: object, version: object, previous: str, now: float) -> bool:
+        import secrets
+
+        valid_pin = isinstance(supplied, str) and re.fullmatch(r"[0-9]{4}", supplied) is not None
+        if valid_pin and version == 4 and previous and secrets.compare_digest(supplied, previous):
+            return True
+
+        self.failures = {
+            peer: recent for peer, times in self.failures.items()
+            if (recent := [attempt for attempt in times if now - attempt < 60])
+        }
+        attempts = self.failures.get(address, [])
+        if len(attempts) >= 5:
+            return False
+        if (valid_pin and version == 4 and not self.used and now < self.expires
+                and secrets.compare_digest(supplied, self.value)):
+            self.used = True
+            return True
+        self.failures[address] = attempts + [now]
+        return False
+
+
 class LanProjectServer:
     """Desktop companion for the existing Android pairing protocol.
 
@@ -646,11 +675,13 @@ class LanProjectServer:
         import os
         import uuid
         import threading
+        import time
         if not shutil.which("openssl"):
             raise TransferError("LAN pairing needs the openssl executable")
         self.pin = pin or f"{secrets.randbelow(10000):04d}"
         if not re.fullmatch(r"[0-9]{4}", self.pin):
             raise TransferError("pairing PIN must contain four digits")
+        self._pairing = PairingCode(self.pin, time.monotonic())
         if package_format not in {"auto", "mpkg", "zip"}:
             raise TransferError("unknown project package format")
         self.package_format = package_format
@@ -737,9 +768,9 @@ class LanProjectServer:
         import struct
         connection.sendall(struct.pack("<I", len(data)) + data)
 
-    def _authenticate(self, connection, temporary: Path):
+    def _authenticate(self, connection, temporary: Path, address: str):
         import hashlib
-        import secrets
+        import time
         import os
         fresh = temporary / "announced.pem"
         self._crypto(["genpkey", "-algorithm", "RSA", "-pkeyopt", "rsa_keygen_bits:2048", "-out", str(fresh)])
@@ -771,12 +802,11 @@ class LanProjectServer:
         if key == saved_key and saved_info.exists():
             previous_pin = str(json.loads(saved_info.read_text()).get("pin", ""))
         supplied = request.get("pin", "")
-        valid = isinstance(supplied, str) and bool(re.fullmatch(r"[0-9]{4}", supplied)) and request.get("version") == 4 and (
-            secrets.compare_digest(supplied, self.pin) or bool(previous_pin and secrets.compare_digest(supplied, previous_pin)))
+        valid = self._pairing.approve(address, supplied, request.get("version"), previous_pin, time.monotonic())
         response = {"status": "AuthOK" if valid else "AuthFailed"}
         if not valid:
             self._write_frame(connection, crypt(json.dumps(response).encode()))
-            raise TransferError("phone supplied an incorrect pairing PIN")
+            raise TransferError("Pairing code rejected. New codes expire after five minutes and can be used once. After repeated attempts, wait one minute.")
         if key == fresh:
             staged = self.state_dir / (key_id + ".pem.part")
             shutil.copyfile(fresh, staged); os.chmod(staged, 0o600); staged.replace(saved_key)
@@ -801,7 +831,7 @@ class LanProjectServer:
         result = Result([], [])
         while not self._stop.is_set():
             if time.monotonic() > deadline: raise TransferError("timed out waiting for phone pairing")
-            try: connection, _ = self._listener.accept()
+            try: connection, peer = self._listener.accept()
             except socket.timeout: continue
             except OSError:
                 if self._stop.is_set(): break
@@ -810,7 +840,7 @@ class LanProjectServer:
             with connection, tempfile.TemporaryDirectory(prefix="wallpaper-lan-") as temporary:
                 connection.settimeout(120)
                 try:
-                    crypt, client = self._authenticate(connection, Path(temporary))
+                    crypt, client = self._authenticate(connection, Path(temporary), peer[0])
                 except (TransferError, OSError, ValueError, UnicodeError) as error:
                     if progress: progress(0, len(projects), str(error))
                     self._connection = None
@@ -861,7 +891,7 @@ def serve_projects(paths: Iterable[str], *, host: str = "0.0.0.0", port: int = 7
     if problems: return Result([], problems)
     if not projects: raise TransferError("no projects selected")
     with LanProjectServer(host=host, port=port, pin=pin, package_format=package_format) as server:
-        if progress: progress(0, len(projects), f"Pairing PIN: {server.pin} — port {server.port}. Open the phone's desktop pairing screen.")
+        if progress: progress(0, len(projects), f"Pairing PIN: {server.pin} — port {server.port}. Valid for one new pairing within five minutes.")
         return server.serve(projects, once=once, progress=progress)
 
 

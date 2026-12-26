@@ -22,6 +22,7 @@ android {
 
 dependencies {
     implementation(project(":feature:preview"))
+    implementation("androidx.activity:activity-compose:1.13.0")
     implementation(project(":core:engine"))
     implementation(project(":core:storage"))
     implementation("io.coil-kt:coil-compose:2.7.0")

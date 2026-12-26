@@ -1,0 +1,17 @@
+.idea/
+.gradle/
+.kotlin/
+**/build/
+**/local.properties
+__pycache__/
+*.pyc
+*.jks
+*.keystore
+*.apk
+*.aab
+/android/validation/
+*.p12
+*.pfx
+*.pass
+.cxx/
+/PLAN.md
